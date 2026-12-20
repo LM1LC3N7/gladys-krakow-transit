@@ -1,101 +1,245 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Kraków Transit",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Next Kraków bus and tram departures in real time, and network alerts. Unofficial.",
+    "fr": "Prochains bus et tramways de Cracovie en temps réel, et alertes du réseau. Non officielle."
   },
-  "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
-  "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "version": "0.1.0",
+  "docker_image": "ghcr.io/lm1lc3n7/gladys-krakow-transit:0.1.0",
+  "gladys_version": ">=5.3.0",
+  "cover_image": "https://raw.githubusercontent.com/LM1LC3N7/gladys-krakow-transit/main/cover.png",
+  "categories": ["transport"],
+  "countries": ["PL"],
+  "transports": ["cloud"],
+  "location": true,
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Get started in 2 minutes",
+        "fr": "Démarrer en 2 minutes"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "1. Check that your house has an address in Gladys (Settings → Houses). 2. Save this page. 3. Open the “Discover” tab of this integration and press “Add” on the stops near your home. That's it: you get the next departures right away. The Kraków real time (buses and trams) and the network alerts come with it, without any key.",
+        "fr": "1. Vérifiez que votre maison a une adresse dans Gladys (Paramètres → Maisons). 2. Enregistrez cette page. 3. Ouvrez l’onglet « Découverte » de cette intégration et cliquez sur « Ajouter » sur les arrêts près de chez vous. C’est tout : vous avez tout de suite les prochains passages. Le temps réel de Cracovie (bus et tramways) et les alertes du réseau sont inclus, sans aucune clé."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://github.com/LM1LC3N7/gladys-krakow-transit/blob/main/docs/en.md",
+          "label": {
+            "en": "Step-by-step guide",
+            "fr": "Guide pas à pas"
+          }
+        },
+        {
+          "url": "https://transitous.org/sources/",
+          "label": {
+            "en": "Timetable data (Transitous)",
+            "fr": "Données des horaires (Transitous)"
+          }
+        },
+        {
+          "url": "https://gtfs.ztp.krakow.pl/",
+          "label": {
+            "en": "Data source (open data, CC BY 4.0)",
+            "fr": "Source des données (données ouvertes, CC BY 4.0)"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "nearby",
+      "type": "section",
+      "label": {
+        "en": "Near my home",
+        "fr": "Près de chez moi"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "How many of the closest stops (within 600 m) are proposed in the “Discover” tab. 0 turns the suggestion off.",
+        "fr": "Combien d’arrêts (à moins de 600 m) parmi les plus proches sont proposés dans l’onglet « Découverte ». 0 désactive la suggestion."
+      }
     },
     {
-      "key": "longitude",
+      "key": "nearby_stops",
       "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "label": {
+        "en": "Stops near my home",
+        "fr": "Arrêts près de chez moi"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
       "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
+      "default": 3,
+      "min": 0,
+      "max": 8
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "lines",
+      "type": "section",
+      "label": {
+        "en": "Network status",
+        "fr": "État du réseau"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "The status of the tram network and of the bus network, from the open service alerts.",
+        "fr": "L’état du réseau de tramways et du réseau de bus, d’après les alertes de service ouvertes."
+      }
+    },
+    {
+      "key": "watch_lines",
+      "type": "boolean",
+      "label": {
+        "en": "Watch the network",
+        "fr": "Surveiller le réseau"
+      },
+      "description": {
+        "en": "Creates a \"Kraków – Network\" device with the status of the trams and of the buses.",
+        "fr": "Crée un appareil « Kraków – Réseau » avec l’état des tramways et des bus."
+      },
+      "required": false,
+      "default": true
+    },
+    {
+      "key": "watch",
+      "type": "section",
+      "label": {
+        "en": "Other stops (optional)",
+        "fr": "Autres arrêts (facultatif)"
+      },
+      "description": {
+        "en": "To watch a stop that is not near your home (work, school…): type its code (group of poles and pole, e.g. 802-01), or find it with the “Find a stop” button at the bottom of this page.",
+        "fr": "Pour surveiller un arrêt qui n’est pas près de chez vous (travail, école…) : tapez son code (groupe de poteaux et poteau, ex. 802-01), ou trouvez-le avec le bouton « Chercher un arrêt » en bas de cette page."
+      }
+    },
+    {
+      "key": "stops",
+      "type": "string",
+      "label": {
+        "en": "Stops",
+        "fr": "Arrêts"
+      },
+      "description": {
+        "en": "Stop codes (the “Find a stop” button gives them). Optional route filter after @ and custom name after : — e.g. \"802-01, 827-01@18:Tram to work\".",
+        "fr": "Codes d’arrêt (le bouton « Chercher un arrêt » les donne). Filtre de lignes optionnel après @ et nom personnalisé après : — ex. « 802-01, 827-01@18:Tram du travail »."
+      },
+      "required": false,
+      "placeholder": {
+        "en": "802-01, 827-01@18:Tram to work",
+        "fr": "802-01, 827-01@18:Tram du travail"
+      }
+    },
+    {
+      "key": "refresh",
+      "type": "section",
+      "label": {
+        "en": "Advanced",
+        "fr": "Avancé"
+      },
+      "description": {
+        "en": "The defaults suit almost everyone. One read of each real-time feed (buses, trams) serves every stop.",
+        "fr": "Les valeurs par défaut conviennent à presque tout le monde. Une seule lecture de chaque flux temps réel (bus, tramways) sert tous les arrêts."
+      }
+    },
+    {
+      "key": "departures_poll_frequency",
+      "type": "number",
+      "label": {
+        "en": "Departures refresh interval (s)",
+        "fr": "Rafraîchissement des passages (s)"
+      },
+      "description": {
+        "en": "How often the departures are refreshed, in seconds (at least 30).",
+        "fr": "Fréquence de rafraîchissement des passages, en secondes (30 au moins)."
+      },
+      "required": false,
+      "default": 60,
+      "min": 30,
+      "max": 3600
+    },
+    {
+      "key": "lines_poll_frequency",
+      "type": "number",
+      "label": {
+        "en": "Network status refresh interval (s)",
+        "fr": "Rafraîchissement de l’état du réseau (s)"
+      },
+      "description": {
+        "en": "How often the network status is refreshed, in seconds (at least 60: the alerts are rebuilt every minute).",
+        "fr": "Fréquence de rafraîchissement de l’état du réseau, en secondes (60 au moins : les alertes sont reconstruites chaque minute)."
       },
       "required": false,
       "default": 300,
       "min": 60,
       "max": 3600
+    },
+    {
+      "key": "max_departures",
+      "type": "number",
+      "label": {
+        "en": "Departures per stop",
+        "fr": "Passages par arrêt"
+      },
+      "description": {
+        "en": "How many upcoming departures each stop device exposes as features.",
+        "fr": "Nombre de prochains passages exposés en fonctionnalités par arrêt."
+      },
+      "required": false,
+      "default": 3,
+      "min": 1,
+      "max": 5
+    },
+    {
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the values",
+        "fr": "Langue des valeurs"
+      },
+      "description": {
+        "en": "Language of the feature names and of the texts published.",
+        "fr": "Langue des noms de fonctionnalités et des textes publiés."
+      },
+      "required": false,
+      "default": "en",
+      "options": [
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
+      "key": "search_stops",
+      "label": {
+        "en": "Find a stop",
+        "fr": "Chercher un arrêt"
+      },
+      "timeout_seconds": 60,
       "fields": [
         {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "key": "query",
+          "type": "string",
+          "label": {
+            "en": "Stop name or code",
+            "fr": "Nom ou code de l’arrêt"
+          },
+          "placeholder": {
+            "en": "Rondo Mogilskie",
+            "fr": "Rondo Mogilskie"
+          },
           "required": true
         }
       ]
@@ -103,75 +247,411 @@
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "departure_approaching",
+      "label": {
+        "en": "Departure approaching",
+        "fr": "Passage imminent"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A departure of a watched stop is now less than the chosen number of minutes away.",
+        "fr": "Un passage d'un arrêt surveillé a lieu désormais dans moins du nombre de minutes choisi."
       },
       "fields": [
         {
-          "key": "device",
+          "key": "stop",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Stop",
+            "fr": "Arrêt"
+          },
+          "required": true
         },
         {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "key": "threshold",
+          "type": "select",
+          "label": {
+            "en": "Minutes before departure",
+            "fr": "Minutes avant le passage"
+          },
+          "required": true,
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "1",
+              "label": {
+                "en": "1 minute",
+                "fr": "1 minute"
+              }
+            },
+            {
+              "value": "2",
+              "label": {
+                "en": "2 minutes",
+                "fr": "2 minutes"
+              }
+            },
+            {
+              "value": "3",
+              "label": {
+                "en": "3 minutes",
+                "fr": "3 minutes"
+              }
+            },
+            {
+              "value": "5",
+              "label": {
+                "en": "5 minutes",
+                "fr": "5 minutes"
+              }
+            },
+            {
+              "value": "10",
+              "label": {
+                "en": "10 minutes",
+                "fr": "10 minutes"
+              }
+            },
+            {
+              "value": "15",
+              "label": {
+                "en": "15 minutes",
+                "fr": "15 minutes"
+              }
+            }
+          ]
+        },
+        {
+          "key": "route",
+          "type": "string",
+          "label": {
+            "en": "Route (empty: any)",
+            "fr": "Ligne (vide : toutes)"
+          },
+          "placeholder": {
+            "en": "52",
+            "fr": "52"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "stop_name",
+          "type": "string",
+          "label": {
+            "en": "Stop",
+            "fr": "Arrêt"
+          }
+        },
+        {
+          "key": "route",
+          "type": "string",
+          "label": {
+            "en": "Route",
+            "fr": "Ligne"
+          }
+        },
+        {
+          "key": "minutes",
+          "type": "number",
+          "label": {
+            "en": "Minutes to wait",
+            "fr": "Minutes d'attente"
+          }
+        }
+      ]
+    },
+    {
+      "key": "line_status_changed",
+      "label": {
+        "en": "Network status changed",
+        "fr": "État du réseau modifié"
+      },
+      "description": {
+        "en": "The trams or the buses were disrupted, got back to normal, or received a service notice.",
+        "fr": "Les tramways ou les bus ont été perturbés, sont revenus à la normale ou ont reçu un avis de service."
+      },
+      "fields": [
+        {
+          "key": "line",
+          "type": "multi_select",
+          "label": {
+            "en": "Network",
+            "fr": "Réseau"
+          },
+          "options": [
+            {
+              "value": "tram",
+              "label": {
+                "en": "Trams",
+                "fr": "Tramways"
+              }
+            },
+            {
+              "value": "bus",
+              "label": {
+                "en": "Buses",
+                "fr": "Bus"
+              }
+            }
+          ]
+        },
+        {
+          "key": "event",
+          "type": "multi_select",
+          "label": {
+            "en": "Events",
+            "fr": "Événements"
+          },
+          "options": [
+            {
+              "value": "disrupted",
+              "label": {
+                "en": "Disrupted",
+                "fr": "Perturbée"
+              }
+            },
+            {
+              "value": "restored",
+              "label": {
+                "en": "Back to normal",
+                "fr": "Retour à la normale"
+              }
+            },
+            {
+              "value": "notice",
+              "label": {
+                "en": "Service notice",
+                "fr": "Avis de service"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "line_name",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Network",
+            "fr": "Réseau"
+          }
+        },
+        {
+          "key": "event",
+          "type": "string",
+          "label": {
+            "en": "Event",
+            "fr": "Événement"
+          }
+        },
+        {
+          "key": "message",
+          "type": "string",
+          "label": {
+            "en": "Alert message",
+            "fr": "Message d’alerte"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "get_next_departures",
+      "label": {
+        "en": "Read the next departures",
+        "fr": "Lire les prochains passages"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Reads the next departures of a watched stop, now.",
+        "fr": "Lit maintenant les prochains passages d'un arrêt surveillé."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
-          "key": "device",
+          "key": "stop",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Stop",
+            "fr": "Arrêt"
+          },
           "required": true
+        },
+        {
+          "key": "route",
+          "type": "string",
+          "label": {
+            "en": "Route (empty: any)",
+            "fr": "Ligne (vide : toutes)"
+          },
+          "placeholder": {
+            "en": "52",
+            "fr": "52"
+          }
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "route",
+          "type": "string",
+          "label": {
+            "en": "Route",
+            "fr": "Ligne"
+          }
+        },
+        {
+          "key": "minutes",
+          "type": "number",
+          "label": {
+            "en": "Minutes to wait",
+            "fr": "Minutes d'attente"
+          }
+        },
+        {
+          "key": "following_minutes",
+          "type": "number",
+          "label": {
+            "en": "Minutes to the following one",
+            "fr": "Minutes jusqu'au suivant"
+          }
+        },
+        {
+          "key": "summary",
+          "type": "string",
+          "label": {
+            "en": "Departure board",
+            "fr": "Tableau des passages"
+          }
+        },
+        {
+          "key": "count",
+          "type": "number",
+          "label": {
+            "en": "Upcoming departures",
+            "fr": "Passages à venir"
+          }
+        }
+      ]
+    },
+    {
+      "key": "get_line_status",
+      "label": {
+        "en": "Read the network status",
+        "fr": "Lire l'état du réseau"
+      },
+      "description": {
+        "en": "Reads the current status of the trams or of the buses, now.",
+        "fr": "Lit maintenant l'état actuel des tramways ou des bus."
+      },
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "line",
+          "type": "select",
+          "label": {
+            "en": "Network",
+            "fr": "Réseau"
+          },
+          "required": true,
+          "options": [
+            {
+              "value": "tram",
+              "label": {
+                "en": "Trams",
+                "fr": "Tramways"
+              }
+            },
+            {
+              "value": "bus",
+              "label": {
+                "en": "Buses",
+                "fr": "Bus"
+              }
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "key": "line_name",
+          "type": "string",
+          "label": {
+            "en": "Network",
+            "fr": "Réseau"
+          }
+        },
+        {
+          "key": "status",
+          "type": "string",
+          "label": {
+            "en": "Status code",
+            "fr": "Code d'état"
+          }
+        },
+        {
+          "key": "status_label",
+          "type": "string",
+          "label": {
+            "en": "Status",
+            "fr": "État"
+          }
+        },
+        {
+          "key": "message",
+          "type": "string",
+          "label": {
+            "en": "Alert message",
+            "fr": "Message d’alerte"
+          }
+        },
+        {
+          "key": "normal",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Normal service",
+            "fr": "Service normal"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "departures",
+      "label": {
+        "en": "Kraków departures",
+        "fr": "Passages à Cracovie"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "The next departures of a watched stop.",
+        "fr": "Les prochains passages d'un arrêt surveillé."
+      },
+      "icon": "clock",
+      "settings": [
+        {
+          "key": "stop",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Stop",
+            "fr": "Arrêt"
+          },
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "line_status",
+      "label": {
+        "en": "Kraków network status",
+        "fr": "État du réseau de Cracovie"
+      },
+      "description": {
+        "en": "The status of the trams and of the buses, with the open service alerts.",
+        "fr": "L’état des tramways et des bus, avec les alertes de service ouvertes."
+      },
+      "icon": "activity"
     }
   ]
 }

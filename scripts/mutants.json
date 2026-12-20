@@ -1,0 +1,434 @@
+[
+  {
+    "name": "a paused source is still read",
+    "file": "src/api/http.js",
+    "from": "if (left > 0) throw new SourcePausedError",
+    "to": "if (false) throw new SourcePausedError"
+  },
+  {
+    "name": "a 429 does not pause",
+    "file": "src/api/http.js",
+    "from": "response.status === 429 || response.status >= 500",
+    "to": "response.status >= 500"
+  },
+  {
+    "name": "Retry-After ignored",
+    "file": "src/api/http.js",
+    "from": "Math.max(growing, asked ?? 0)",
+    "to": "growing"
+  },
+  {
+    "name": "no 6 h cap",
+    "file": "src/api/http.js",
+    "from": "return Math.min(PAUSE_MAX_MS, Math.max(growing, asked ?? 0));",
+    "to": "return Math.max(growing, asked ?? 0);"
+  },
+  {
+    "name": "the pause does not grow",
+    "file": "src/api/http.js",
+    "from": "PAUSE_MIN_MS * 2 ** Math.min(",
+    "to": "PAUSE_MIN_MS * 1 ** Math.min("
+  },
+  {
+    "name": "a success does not lift the pause",
+    "file": "src/api/http.js",
+    "from": "    recordSuccess(key);\n",
+    "to": "\n"
+  },
+  {
+    "name": "Retry-After date read on our clock",
+    "file": "src/api/http.js",
+    "from": "Number.isFinite(serverNow) ? serverNow : wallNow",
+    "to": "wallNow"
+  },
+  {
+    "name": "streamed body unbounded",
+    "file": "src/api/http.js",
+    "from": "if (size > maxBytes) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "announced body unbounded",
+    "file": "src/api/http.js",
+    "from": "Number.isFinite(announced) && announced > maxBytes",
+    "to": "false"
+  },
+  {
+    "name": "a saved pause past 6 h accepted",
+    "file": "src/api/http.js",
+    "from": "|| left > PAUSE_MAX_MS) continue",
+    "to": ") continue"
+  },
+  {
+    "name": "pause saved without the wall clock",
+    "file": "src/api/http.js",
+    "from": "entries[key] = { until: wallNow + left,",
+    "to": "entries[key] = { until: left,"
+  },
+  {
+    "name": "restored pause on the wall clock",
+    "file": "src/api/http.js",
+    "from": "pauses.set(key, { until: monoNow + left, failures })",
+    "to": "pauses.set(key, { until: left, failures })"
+  },
+  {
+    "name": "a pause decided on the wall clock",
+    "file": "src/api/http.js",
+    "from": "return Math.max(0, pause.until - clock.monotonic());",
+    "to": "return Math.max(0, pause.until - clock.now());"
+  },
+  {
+    "name": "getConfig not tried again",
+    "file": "src/configLoader.js",
+    "from": "      timer = timers.setTimeout(() => attempt(current), delayMs);\n",
+    "to": "\n"
+  },
+  {
+    "name": "getConfig spacing not capped",
+    "file": "src/configLoader.js",
+    "from": "Math.min(delayMs * 2, CONFIG_RETRY_MAX_MS)",
+    "to": "delayMs * 2"
+  },
+  {
+    "name": "an old connection's config applied",
+    "file": "src/configLoader.js",
+    "from": "    if (current !== generation) return;\n    delayMs = CONFIG_RETRY_FIRST_MS;",
+    "to": "    delayMs = CONFIG_RETRY_FIRST_MS;"
+  },
+  {
+    "name": "paused feed without its message",
+    "file": "src/api/realtime.js",
+    "from": "if (err instanceof SourcePausedError) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "route filter ignored",
+    "file": "src/api/realtime.js",
+    "from": "if (stop.routes.length > 0 && !stop.routes.includes(",
+    "to": "if (false && !stop.routes.includes("
+  },
+  {
+    "name": "feed cache aged on the wall clock",
+    "file": "src/api/realtime.js",
+    "from": "mono - cached.mono < feedMaxAgeMs(config)",
+    "to": "now - cached.at < feedMaxAgeMs(config)"
+  },
+  {
+    "name": "a future alerts header trusted",
+    "file": "src/api/lines.js",
+    "from": "if (newest - nowSeconds > FUTURE_FEED_SECONDS) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "untrusted alerts header without its cause",
+    "file": "src/api/lines.js",
+    "from": "lines: unknownLines(userMessage[language] ?? userMessage.en)",
+    "to": "lines: unknownLines()"
+  },
+  {
+    "name": "untrusted alerts header never fails the read",
+    "file": "src/api/lines.js",
+    "from": "if (untrustedHeaderReads >= UNTRUSTED_HEADER_READS)",
+    "to": "if (false)"
+  },
+  {
+    "name": "untrusted alerts headers never forgotten",
+    "file": "src/api/lines.js",
+    "from": "  untrustedHeaderReads = 0;\n  const merged",
+    "to": "  const merged"
+  },
+  {
+    "name": "TripUpdates cache outlives the poll schedule (120 s reads)",
+    "file": "src/api/realtime.js",
+    "from": "FEED_REBUILD_MS)) - 1_000;",
+    "to": "FEED_REBUILD_MS)) + 5_000;"
+  },
+  {
+    "name": "tick tolerance a tenth of any interval (alerts at 270 s)",
+    "file": "src/devices/pollSchedule.js",
+    "from": "Math.min(intervalMs * TOLERANCE_RATIO, TICK_SLACK_MS)",
+    "to": "intervalMs * TOLERANCE_RATIO"
+  },
+  {
+    "name": "dead TripUpdates feed served",
+    "file": "src/api/realtime.js",
+    "from": "nowSeconds - feed.timestamp > DEAD_FEED_SECONDS",
+    "to": "false"
+  },
+  {
+    "name": "JSON answer decoded as protobuf",
+    "file": "src/api/realtime.js",
+    "from": "/json/i.test(",
+    "to": "/never-json/i.test("
+  },
+  {
+    "name": "a read in flight not shared with other stops",
+    "file": "src/api/realtime.js",
+    "from": "!fresh && flight?.apiKey === apiKey ? flight.promise : null",
+    "to": "null"
+  },
+  {
+    "name": "the cached feed not decoded again for a new device",
+    "file": "src/api/realtime.js",
+    "from": "cached?.apiKey === apiKey && mono",
+    "to": "cached?.apiKey === apiKey && cached.decoded.has(stopIds.join(',')) && mono"
+  },
+  {
+    "name": "NO_EFFECT alerts counted",
+    "file": "src/api/lines.js",
+    "from": "if (alert.effect === ALERT_EFFECT.NO_EFFECT) continue;",
+    "to": ""
+  },
+  {
+    "name": "a trip without route_id stays without",
+    "file": "src/api/realtime.js",
+    "from": "stopTime.routeId ?? routeOfTrip(stopTime.tripId) ?? undefined",
+    "to": "stopTime.routeId"
+  },
+  {
+    "name": "the archive asked again under an hour",
+    "file": "src/api/routeTable.js",
+    "from": "if (mono - attemptedAt < ROUTE_TABLE_RETRY_MS) return false;",
+    "to": ""
+  },
+  {
+    "name": "the archive asked more than once a day",
+    "file": "src/api/routeTable.js",
+    "from": "return mono - checkedAt >= ROUTE_TABLE_CHECK_MS;",
+    "to": "return true;"
+  },
+  {
+    "name": "no conditional request",
+    "file": "src/api/routeTable.js",
+    "from": "if (table?.etag) headers['If-None-Match'] = table.etag;",
+    "to": ""
+  },
+  {
+    "name": "the attempt not restored at restart",
+    "file": "src/api/routeTable.js",
+    "from": "attemptedAt = Math.max(attemptedAt, monoOf(saved?.attemptedAt));",
+    "to": ""
+  },
+  {
+    "name": "a future attempt date trusted",
+    "file": "src/api/routeTable.js",
+    "from": "Number.isFinite(age) && age >= 0 ? monoNow - age : -Infinity",
+    "to": "Number.isFinite(age) ? monoNow - age : -Infinity"
+  },
+  {
+    "name": "the archive body unbounded",
+    "file": "src/api/routeTable.js",
+    "from": "readBody(response, MAX_ARCHIVE_BYTES)",
+    "to": "readBody(response, Infinity)"
+  },
+  {
+    "name": "an inflated file unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "inflateRawSync(data, { maxOutputLength: maxInflatedBytes })",
+    "to": "inflateRawSync(data)"
+  },
+  {
+    "name": "a ZIP offset out of bounds read",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (!Number.isInteger(pos) || pos < 0 || pos + length > zip.length) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "the archive asked after a stop during the save",
+    "file": "src/api/routeTable.js",
+    "from": "  clearTimeout(timer);\n  if (stopped) return HELD;",
+    "to": "  clearTimeout(timer);"
+  },
+  {
+    "name": "r1 I1: noteRouteId inert",
+    "file": "src/api/routeTable.js",
+    "from": "  if (!ownId(routeId) || runtimeRouteLabel(routeId) !== null) return;",
+    "to": "  return;"
+  },
+  {
+    "name": "r1 I2: streamed inflate unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (size > maxInflatedBytes) return fail(tooLarge());",
+    "to": "if (false) return fail(tooLarge());"
+  },
+  {
+    "name": "r1 I2: rows unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (this.rows > this.maxRows) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "r1 I2: stored file unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (data.length > maxInflatedBytes) throw tooLarge();",
+    "to": "if (false) throw tooLarge();"
+  },
+  {
+    "name": "r1 I4: filtered stop emptied by unknown routes says no departure",
+    "file": "src/api/realtime.js",
+    "from": "departures.length === 0 && unknownRoutes > 0",
+    "to": "false"
+  },
+  {
+    "name": "r1 I4: the replaced table dropped",
+    "file": "src/api/routeTable.js",
+    "from": "          previous = table;",
+    "to": "          previous = null;"
+  },
+  {
+    "name": "r1 I4: the previous table not looked up for trips",
+    "file": "src/api/routeTable.js",
+    "from": "table?.trips.get(id) ?? previous?.trips.get(id);",
+    "to": "table?.trips.get(id);"
+  },
+  {
+    "name": "r1 I4: the previous table not restored from /data",
+    "file": "src/api/routeTable.js",
+    "from": "      previous = tableFromSaved(saved?.previous);",
+    "to": "      previous = null;"
+  },
+  {
+    "name": "r1 I4: the same version replaces the previous table",
+    "file": "src/api/routeTable.js",
+    "from": "if (table && !(next.feedVersion && next.feedVersion === table.feedVersion)) {",
+    "to": "if (table) {"
+  },
+  {
+    "name": "r1 m1: /data trouble does not hold the archive",
+    "file": "src/api/routeTable.js",
+    "from": "  if (dataTrouble && mono - startedAt < DATA_TROUBLE_WAIT_MS) return false;\n",
+    "to": ""
+  },
+  {
+    "name": "r1 m1: a failed save does not hold the request",
+    "file": "src/api/routeTable.js",
+    "from": "if (saved === false && clock.monotonic()",
+    "to": "if (false && clock.monotonic()"
+  },
+  {
+    "name": "r1 m3: an invalid /data read again",
+    "file": "src/api/routeTable.js",
+    "from": "    if (!err.code) {",
+    "to": "    if (false) {"
+  },
+  {
+    "name": "r1 m3: the /data retry does not grow",
+    "file": "src/api/routeTable.js",
+    "from": "loadRetryMs === null ? LOAD_RETRY_MIN_MS : loadRetryMs * 2",
+    "to": "LOAD_RETRY_MIN_MS"
+  },
+  {
+    "name": "r1 m4: /data written past its bound",
+    "file": "src/api/routeTable.js",
+    "from": "if (Buffer.byteLength(text) <= MAX_SAVED_BYTES) return text;",
+    "to": "return text;"
+  },
+  {
+    "name": "r1 m2 (M16): the archive given the feed timeout",
+    "file": "src/api/routeTable.js",
+    "from": "    timeoutMs: ARCHIVE_TIMEOUT_MS,\n",
+    "to": ""
+  },
+  {
+    "name": "r1 m2 (M18): /data overwrites the table of the run",
+    "file": "src/api/routeTable.js",
+    "from": "if (!table && restored) {",
+    "to": "if (restored) {"
+  },
+  {
+    "name": "Kraków: stop_ids not kept behind their group",
+    "file": "src/api/realtime.js",
+    "from": "stopId: prefixed(group, stopTime.stopId),",
+    "to": "stopId: stopTime.stopId,"
+  },
+  {
+    "name": "Kraków: the newest header of the groups decides",
+    "file": "src/api/realtime.js",
+    "from": "      ? Math.min(...headers)",
+    "to": "      ? Math.max(...headers)"
+  },
+  {
+    "name": "Kraków: a feed without a header shown",
+    "file": "src/api/realtime.js",
+    "from": "if (!NETWORK.realtime.stopFeed && !feed.timestamp) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "Kraków: a TripUpdates feed dead after 30 min, not 10",
+    "file": "src/api/realtime.js",
+    "from": "export const DEAD_FEED_SECONDS = 10 * 60;",
+    "to": "export const DEAD_FEED_SECONDS = 30 * 60;"
+  },
+  {
+    "name": "Kraków: an unknown tram trip never asks the archive",
+    "file": "src/api/realtime.js",
+    "from": "    if (routeId === undefined) noteTripId(stopTime.tripId);\n",
+    "to": ""
+  },
+  {
+    "name": "Kraków: an alert naming stops only disrupts",
+    "file": "src/api/lines.js",
+    "from": "stopsOnly(alert) ? LINE_STATUS.NOTICE : classifyAlert(alert)",
+    "to": "classifyAlert(alert)"
+  },
+  {
+    "name": "Kraków: an alert of one group counts for every line",
+    "file": "src/api/lines.js",
+    "from": "LINES.filter((line) => line.groups.includes(group))",
+    "to": "LINES"
+  },
+  {
+    "name": "Kraków: the freshest alerts feed decides",
+    "file": "src/api/lines.js",
+    "from": "if (nowSeconds - oldest > staleSeconds) {",
+    "to": "if (nowSeconds - newest > staleSeconds) {"
+  },
+  {
+    "name": "Kraków: alerts stale after 30 min, not 15",
+    "file": "src/network.js",
+    "from": "alertsStaleSeconds: 15 * 60,",
+    "to": "alertsStaleSeconds: 30 * 60,"
+  },
+  {
+    "name": "Kraków: departures interval under 30 s accepted",
+    "file": "src/network.js",
+    "from": "rebuildMs: 30_000,",
+    "to": "rebuildMs: 10_000,"
+  },
+  {
+    "name": "Kraków: alerts interval under 60 s accepted",
+    "file": "src/network.js",
+    "from": "alertsRebuildMs: 60_000,",
+    "to": "alertsRebuildMs: 0,"
+  },
+  {
+    "name": "Kraków: the Polish ł not folded",
+    "file": "src/api/stops.js",
+    "from": "    .replace(/[łŁ]/g, (letter) => (letter === 'ł' ? 'l' : 'L'))\n",
+    "to": ""
+  },
+  {
+    "name": "Kraków: the route table answers for any group",
+    "file": "src/api/routeTable.js",
+    "from": "return value.startsWith(`${GROUP}_`) ? value.slice(GROUP.length + 1) : null;",
+    "to": "return value.slice(GROUP.length + 1);"
+  },
+  {
+    "name": "Kraków: the tram route not given back behind its group",
+    "file": "src/api/routeTable.js",
+    "from": "return route === undefined ? null : `${GROUP}_${route}`;",
+    "to": "return route === undefined ? null : route;"
+  },
+  {
+    "name": "Kraków: every group's feed read for any stop",
+    "file": "src/api/realtime.js",
+    "from": "    if (!byGroup.has(group)) byGroup.set(group, []);\n    byGroup.get(group).push(id);",
+    "to": "    for (const any of GROUPS) {\n      if (!byGroup.has(any)) byGroup.set(any, []);\n    }\n    byGroup.get(group).push(id);"
+  },
+  {
+    "name": "Kraków: alert texts not flattened",
+    "file": "src/network.js",
+    "from": "    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nexport const NETWORK",
+    "to": "    .trim();\n}\n\nexport const NETWORK"
+  }
+]

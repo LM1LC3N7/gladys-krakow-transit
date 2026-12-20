@@ -1,67 +1,201 @@
-# Template de démonstration
+# Kraków Transit
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Les **prochains passages de bus et de tramways** en temps réel et l’**état du
+réseau de tramways et de bus** près de chez vous à Cracovie (Pologne), dans
+Gladys.
 
-## Ce que vous obtenez
+Intégration non officielle : elle n’est ni affiliée ni approuvée par le Zarząd
+Transportu Publicznego w Krakowie (ZTP), MPK S.A. w Krakowie ou Mobilis. Elle
+ne porte aucun logo, et ses noms n’utilisent pas ces marques (les appareils
+commencent par **Kraków –**).
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+Elle a été testée sur les flux ouverts réels, jamais dans une vraie maison :
+dites-nous sur le forum Gladys comment elle se comporte chez vous.
 
-## Configuration
+## Démarrer en 3 étapes
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+Aucune connaissance technique n’est nécessaire, ni aucun compte : il n’y a
+**rien à créer, aucune clé**.
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+1. **Vérifiez l’adresse de votre maison dans Gladys** : _Paramètres →
+   Maisons_. La maison doit avoir une position sur la carte. L’intégration
+   s’en sert pour trouver les arrêts près de chez vous. La position reste dans
+   votre Gladys.
+2. **Installez l’intégration** depuis le catalogue des intégrations, et
+   acceptez l’accès à la position de la maison. Ouvrez sa page de configuration
+   et cliquez sur **Enregistrer**, sans rien remplir.
+3. Ouvrez l’onglet **Découverte** de l’intégration. Les 3 poteaux d’arrêt les
+   plus proches de chez vous y sont proposés, avec leur nom et la direction de
+   leurs lignes, ex. « Kraków – Dworzec Główny Zachód 01 (3 → Nowy Bieżanów
+   P+R) », ainsi que l’appareil **Kraków – Réseau**. Cliquez sur **Ajouter**
+   sur chacun de ceux que vous voulez.
 
-## Actions
+C’est tout. Vous avez maintenant les **prochains passages** à chaque arrêt et
+l’état des tramways et des bus.
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+Le message en haut de la page de configuration indique quoi faire ensuite.
+Par exemple : « Prêt : 3 arrêts et les lignes à ajouter. Ouvrez l’onglet
+Découverte… ».
+
+Les noms d’appareils commencent par **Kraków –** : ils sont faciles à trouver
+dans la liste des appareils de Gladys. Vous pouvez les renommer librement dans
+Gladys.
+
+### Afficher les passages sur le tableau de bord
+
+1. Ouvrez le tableau de bord, puis cliquez sur **Modifier**.
+2. Ajoutez un widget et choisissez **Passages à Cracovie**.
+3. Choisissez l’arrêt, puis enregistrez.
+
+Le widget **État du réseau de Cracovie** s’ajoute de la même façon.
+
+Les passages suivis en temps réel sont en vert. Les horaires théoriques
+portent un **~** et sont en gris : « ~12 min » veut dire « prévu dans 12
+minutes ».
+
+## D’où viennent les passages
+
+- **Bus et tramways** : les prévisions temps réel des flux GTFS-Realtime
+  ouverts de Cracovie (`gtfs.ztp.krakow.pl`, sans clé). La ville publie trois
+  groupes à part : les bus, les lignes de bus exploitées par Mobilis, et les
+  tramways. Seuls les flux dont vos arrêts ont besoin sont lus, une fois par
+  minute par défaut pour tous vos arrêts à la fois ; l’intervalle le plus
+  court possible est de 30 secondes.
+- **Un poteau desservi par des bus et des tramways** (ex. Rondo Mogilskie 01)
+  a besoin des deux flux : quand l’un d’eux est en échec, tout le poteau
+  affiche « Pas de données pour le moment » plutôt que les seuls bus, qui
+  pourraient cacher un tramway plus proche.
+- **Numéros des lignes de tramway** : le flux des tramways nomme la course,
+  pas la ligne. L’intégration lit les horaires des tramways (un fichier de
+  5 Mo) au démarrage, puis toutes les 6 heures au plus (seulement s’ils ont
+  changé), et les garde dans son dossier de données. Avant la première
+  lecture, ou pour une course d’un tout nouvel horaire, un tramway s’affiche
+  sans son numéro ; un arrêt filtré sur des lignes de tramway dit alors que
+  les lignes ne sont pas encore connues, plutôt qu’« aucun passage ».
+- **Directions et descriptions des arrêts** : Transitous, un service
+  communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
+  redémarrage de l’intégration interroge de nouveau).
+- **État du réseau** : les trois flux ouverts d’alertes de service, lus toutes
+  les 5 minutes par défaut (ils sont reconstruits chaque minute ; 60 secondes
+  au moins).
+
+Quand un serveur répond par une erreur, est surchargé (HTTP 429, 5xx) ou ne
+répond pas, l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à
+6 heures, ou plus longtemps s’il le demande (`Retry-After`, plafonné à 6
+heures). Cette pause survit à un redémarrage de l’intégration. Une lecture en
+échec ne change rien sur les appareils ; après 3 lectures en échec d’affilée
+(ou 5 minutes), ils affichent 999 et une ligne vide (arrêts), `Inconnu`
+(réseau) et « Pas de données pour le moment » dans le résumé, et la ligne
+d’état de l’intégration dit quand aura lieu le prochain essai, jusqu’à la
+prochaine bonne lecture. Les widgets et les actions de scène le disent aussi.
+Un flux temps réel daté de plus de 10 minutes est traité de la même façon :
+ses horaires ne sont pas affichés.
+
+## Surveiller d’autres arrêts (travail, école…)
+
+Pour un arrêt loin de chez vous :
+
+1. En bas de la page de configuration, cliquez sur **Chercher un arrêt**.
+   Tapez le nom de l’arrêt, ex. « Rondo Mogilskie » ou « dworzec glowny » (les
+   lettres polonaises sont facultatives).
+2. La réponse liste les poteaux avec leur code et la direction de leurs
+   lignes, ex. `760-09 — Dworzec Główny Zachód 09 (130 → Azory, 304 → …)`.
+3. Copiez le code (`760-09`) dans **Arrêts**, enregistrez, puis ajoutez
+   l’arrêt dans l’onglet **Découverte**.
+
+Le code est le numéro du groupe de poteaux et le numéro du poteau
+(« 760-09 » : poteau 09 de Dworzec Główny Zachód). Les poteaux d’un même nom
+sont ses directions et ses quais : choisissez celui où vous montez.
+
+### Aller plus loin
+
+Le champ **Arrêts** accepte plusieurs codes séparés par des virgules, un filtre
+de lignes après `@` et un nom après `:`.
+
+| Saisie                     | Signification                                        |
+| -------------------------- | ---------------------------------------------------- |
+| `760-09`                   | toutes les lignes passant au poteau 760-09           |
+| `760-09@304`               | la ligne 304 seulement                               |
+| `760-09@130\|304`          | les lignes 130 et 304                                |
+| `760-09@304:Bus du boulot` | ligne 304, affichée « Bus du boulot »                |
+| `760-01@3`                 | le tramway 3 à Dworzec Główny Zachód 01              |
+| `802-01`                   | un poteau de bus et de tramways (Rondo Mogilskie 01) |
+
+Les lignes sont nommées par leur numéro, comme sur les panneaux : `3`, `52`,
+`130`, `304`.
+
+## Ce que contient chaque appareil
+
+**Arrêt :**
+
+- **Prochain passage**, **Passage 2**… : les minutes d’attente. 999 veut dire
+  qu’aucun passage n’arrive, ou pas de données pour le moment.
+- **Ligne du prochain passage**… : la ligne (« 3 », « 130 »).
+- **Prochains passages** : un résumé, ex. `130 3 min · 304 11 min`.
+
+**Réseau :** pour les **tramways** et pour les **bus** (de la ville et
+Mobilis), un **état** (`Normal`, `Perturbé`, `Avis` ou `Inconnu`) et le
+**message** de l’alerte, tel que la ville l’écrit (en général en polonais).
+
+Toute alerte active du flux des tramways compte pour les tramways, toute
+alerte des flux des bus pour les bus. Pas de service, service réduit, retards
+importants ou alerte grave sont une perturbation ; toute autre annonce est un
+avis. Une alerte qui ne nomme que des arrêts (arrêt fermé ou déplacé) est un
+avis, jamais une perturbation. Les alertes d’accessibilité sont écartées.
+`Inconnu` : l’un des trois flux d’alertes date de plus de 15 minutes (ils sont
+reconstruits chaque minute), est daté de plus de 5 minutes dans le futur, ou
+n’a pas pu être lu depuis un moment ; le message dit alors pourquoi, et après
+trois lectures de ce genre d’affilée l’état de l’intégration le dit aussi.
+Aucune alerte n’était publiée le jour où l’intégration a été écrite
+(2026-12-20) : la façon dont Cracovie rédige et classe ses alertes n’est pas
+encore connue.
 
 ## Scènes
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+**Déclencheurs :**
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+- **Passage imminent** : un passage descend sous 1, 2, 3, 5, 10 ou 15
+  minutes. Exemple : « quand le 52 est à 5 minutes, allumer l’entrée ».
+- **État du réseau modifié** : les tramways ou les bus sont perturbés,
+  reviennent à la normale, ou reçoivent un avis. Exemple : « si les tramways
+  sont perturbés, m’envoyer un message ».
 
-## Tableau de bord
+**Actions :**
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+- **Lire les prochains passages** : ex. un message chaque matin « Votre 52
+  passe dans {{minutes}} minutes ».
+- **Lire l’état du réseau** : renvoie l’état des tramways ou des bus, le
+  message de l’alerte et `normal` (vrai ou faux).
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+| Message ou symptôme                                             | Que faire                                                                                                                        |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| « renseignez l’adresse de votre maison »                        | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez de nouveau la configuration de l’intégration.           |
+| « Gladys n’a pas partagé la position de votre maison »          | Réinstallez l’intégration en acceptant l’accès à la position, ou tapez des codes d’arrêt.                                        |
+| Rien dans l’onglet Découverte                                   | Lisez le message de la page de configuration : il dit ce qui manque.                                                             |
+| « L’arrêt … n’est pas dans la liste des arrêts Kraków GTFS »    | Vérifiez le code avec **Chercher un arrêt**. Un tout nouvel arrêt arrive avec la version suivante de l’intégration.              |
+| « Kraków GTFS a mal répondu récemment : prochain essai dans … » | Rien à faire : l’intégration réessaie seule à ce moment-là ; les appareils affichent 999 / `Inconnu`.                            |
+| « Lignes de tramway Kraków GTFS pas encore connues »            | Rien à faire : les horaires des tramways sont relus dans l’heure.                                                                |
+| Un arrêt reste à 999                                            | Aucun passage à venir (la nuit), ou un filtre de lignes qui ne correspond à aucune ligne du poteau.                              |
+| Un tramway sans son numéro                                      | Les horaires des tramways ne sont pas encore lus (premières minutes après un démarrage, ou serveur sans réponse) : ils arrivent. |
+
+## Vie privée, données et licences
+
+- La position de la maison ne sert qu’à chercher les arrêts proches, dans la
+  liste d’arrêts livrée avec l’intégration : elle n’est envoyée nulle part.
+- Données : **Źródło: ZTP w Krakowie - www.ztp.krakow.pl** — le GTFS statique
+  des trois groupes (la liste des arrêts, mise à jour à chaque version ; les
+  horaires des tramways, lus en fonctionnement), les TripUpdates et
+  ServiceAlerts GTFS-Realtime ([gtfs.ztp.krakow.pl](https://gtfs.ztp.krakow.pl/)),
+  sous licence Creative Commons Attribution 4.0
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Modifications :
+  la liste des arrêts ne garde que les codes, noms, positions et identifiants
+  des poteaux, et les numéros des lignes ; les textes des alertes sont lus sur
+  une ligne. Les données sont fournies « telles quelles », sans garantie.
+- ZTP, MPK et Mobilis et leurs logos sont ou peuvent être des noms et des
+  marques de leurs propriétaires ; cette intégration est non officielle, ni
+  affiliée ni approuvée par eux, et n’utilise aucun logo.
+- Directions et descriptions des arrêts : [Transitous](https://transitous.org/sources/),
+  un service communautaire gratuit, à partir des mêmes données.
+- Code de l’intégration : licence Apache 2.0.

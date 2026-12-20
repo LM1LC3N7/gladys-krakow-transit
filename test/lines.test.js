@@ -1,0 +1,253 @@
+// -----------------------------------------------------------------------------
+// The network status (trams, buses), from the three GTFS-Realtime service
+// alerts feeds of Kraków (groups A, M, T).
+// -----------------------------------------------------------------------------
+
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  classifyAlert,
+  fetchLineStatus,
+  boundMessage,
+  clearLineStatusMemory,
+  isActive,
+  UNTRUSTED_HEADER_READS,
+  MAX_MESSAGE,
+  LINE_STATUS,
+  parseAlerts,
+  pickText,
+} from '../src/api/lines.js';
+import { clearRealtimeCache, RealtimeApiError } from '../src/api/realtime.js';
+import { decodeAlerts } from '../src/api/gtfsRealtime.js';
+import { normalizeConfig } from '../src/config.js';
+import { flattenAlertText, NETWORK } from '../src/network.js';
+import { alertsFeed, alertsPath, alertsRoutes, lineAlert } from './helpers/fixtures.js';
+import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
+
+const NOW_MS = 1_760_100_000_000;
+const NOW = NOW_MS / 1000;
+
+const statuses = (status) => Object.fromEntries(status.lines.map((line) => [line.id, line.status]));
+/** Alerts tagged with the group of their feed, as fetchLineStatus hands them over. */
+const read = (alerts, language = 'en') => {
+  const tagged = [];
+  for (const alert of alerts) {
+    const group = alert.line === 'tram' ? 'T' : 'A';
+    const [decoded] = decodeAlerts(alertsFeed([alert], NOW)).alerts;
+    tagged.push({ ...decoded, group });
+  }
+  return parseAlerts({ timestamp: NOW, alerts: tagged }, { language, now: NOW_MS });
+};
+
+beforeEach(() => {
+  clearRealtimeCache();
+  clearLineStatusMemory();
+});
+afterEach(() => restoreFetch());
+
+test('no alert: the trams and the buses run normally', () => {
+  const status = read([]);
+  assert.ok(status.lines.every((line) => line.status === LINE_STATUS.NORMAL && !line.message));
+  assert.deepEqual(
+    status.lines.map((line) => line.id),
+    ['tram', 'bus'],
+  );
+});
+
+test('a tram alert disrupts the trams only, with its message', () => {
+  const status = read([lineAlert('tram')], 'fr');
+  assert.equal(statuses(status).tram, LINE_STATUS.DISRUPTED);
+  assert.equal(statuses(status).bus, LINE_STATUS.NORMAL);
+  // No French text: the Polish one rather than nothing.
+  assert.match(status.lines.find((line) => line.id === 'tram').message, /^Tramwaje nie kursują/);
+});
+
+test('accessibility, no-effect and future alerts leave the network running', () => {
+  const status = read([
+    lineAlert('tram', 'Winda nieczynna', { effect: 11 }),
+    lineAlert('bus', 'Informacja', { effect: 10, severity: 4 }),
+    lineAlert('tram', 'Weekend closure', {
+      activePeriods: [{ start: NOW + 86_400 * 5, end: NOW + 86_400 * 6 }],
+    }),
+  ]);
+  assert.ok(status.lines.every((line) => line.status === LINE_STATUS.NORMAL));
+  assert.ok(status.lines.every((line) => line.message === ''));
+});
+
+test('an alert naming stops only is a notice, never a disruption', () => {
+  const status = read([
+    lineAlert('bus', 'Przystanek nieczynny', {
+      effect: 1,
+      severity: 4,
+      informedEntities: [{ stopId: '13718' }, { stopId: '13714' }],
+    }),
+  ]);
+  assert.equal(statuses(status).bus, LINE_STATUS.NOTICE);
+  // A route named with the stop: the effect decides again.
+  const route = read([
+    lineAlert('bus', 'Objazd', { informedEntities: [{ routeId: '130', stopId: '13718' }] }),
+  ]);
+  assert.equal(statuses(route).bus, LINE_STATUS.DISRUPTED);
+  // No entity at all: an alert of the group's feed speaks of the group.
+  const none = read([lineAlert('tram', 'Utrudnienia', { informedEntities: [] })]);
+  assert.equal(statuses(none).tram, LINE_STATUS.DISRUPTED);
+});
+
+test('a detour is a notice, the worst status wins, messages of that status only', () => {
+  const status = read([
+    lineAlert('bus', 'Objazd linii 130.', { effect: 4 }),
+    lineAlert('tram', 'Zmiana trasy.', { effect: 6 }),
+    lineAlert('tram', 'Tramwaje nie kursują.'),
+  ]);
+  assert.equal(statuses(status).bus, LINE_STATUS.NOTICE);
+  const trams = status.lines.find((line) => line.id === 'tram');
+  assert.equal(trams.status, LINE_STATUS.DISRUPTED);
+  assert.equal(trams.message, 'Tramwaje nie kursują.');
+});
+
+test('helpers: texts, periods, effects', () => {
+  const texts = [
+    { text: 'Hello', language: 'en-GB' },
+    { text: 'Dzień dobry', language: 'pl' },
+  ];
+  assert.equal(pickText(texts, 'fr'), 'Hello');
+  assert.equal(pickText(texts, 'en'), 'Hello');
+  assert.equal(pickText([{ text: 'Tylko' }], 'fr'), 'Tylko');
+  assert.equal(pickText(undefined, 'fr'), '');
+  assert.equal(isActive({ activePeriods: [] }, NOW), true);
+  assert.equal(isActive({ activePeriods: [{ start: NOW - 10 }] }, NOW), true);
+  assert.equal(isActive({ activePeriods: [{ end: NOW - 10 }] }, NOW), false);
+  assert.equal(classifyAlert({ effect: 3 }), LINE_STATUS.DISRUPTED);
+  assert.equal(classifyAlert({ effect: 7, severity: 4 }), LINE_STATUS.DISRUPTED);
+  assert.equal(classifyAlert({ effect: 7 }), LINE_STATUS.NOTICE);
+});
+
+test('the status is read from the three open alerts feeds, without a key', async () => {
+  const calls = stubFetch(alertsRoutes([lineAlert('tram')], NOW));
+  const status = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
+  assert.equal(statuses(status).tram, LINE_STATUS.DISRUPTED);
+  assert.equal(statuses(status).bus, LINE_STATUS.NORMAL);
+  assert.deepEqual(
+    calls.map((call) => call.url).sort(),
+    NETWORK.realtime.groups.map((group) => group.alertsUrl).sort(),
+  );
+  // Some servers refuse a strict protobuf Accept header (HTTP 406): */* is kept.
+  assert.match(calls[0].headers.Accept, /\*\/\*/);
+  // The Mobilis feed speaks for the buses too.
+  restoreFetch();
+  stubFetch({
+    ...alertsRoutes([], NOW),
+    [alertsPath('M')]: alertsFeed([lineAlert('bus', 'Objazd linii 184.', { effect: 4 })], NOW),
+  });
+  const mobilis = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
+  assert.equal(statuses(mobilis).bus, LINE_STATUS.NOTICE);
+  assert.equal(statuses(mobilis).tram, LINE_STATUS.NORMAL);
+});
+
+test('one alerts feed failing or unreadable fails the read, never "Normal"', async () => {
+  for (const broken of [
+    { status: 503, body: 'down' },
+    { status: 200, body: '<html>Przerwa techniczna</html>' },
+    { status: 200, body: '' },
+  ]) {
+    clearLineStatusMemory();
+    restoreFetch();
+    stubFetch({ ...alertsRoutes([], NOW), [alertsPath('T')]: broken });
+    await assert.rejects(fetchLineStatus(normalizeConfig(), { now: NOW_MS }));
+  }
+  // A body without a header timestamp cannot be told from "no alert".
+  restoreFetch();
+  stubFetch({ ...alertsRoutes([], NOW), [alertsPath('M')]: new Uint8Array(0) });
+  await assert.rejects(fetchLineStatus(normalizeConfig(), { now: NOW_MS }), /empty/);
+});
+
+test('the alert texts are read as one line, cut before any regex', async () => {
+  stubFetch(
+    alertsRoutes(
+      [
+        lineAlert('tram', '', {
+          effect: 8,
+          descriptionText: [{ text: 'Linia 52:\r\n  objazd\r\nprzez Dietla.', language: 'pl' }],
+        }),
+      ],
+      NOW,
+    ),
+  );
+  const status = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
+  assert.equal(status.lines[0].message, 'Linia 52: objazd przez Dietla.');
+  // UNKNOWN_EFFECT: a notice, never a disruption.
+  assert.equal(statuses(status).tram, LINE_STATUS.NOTICE);
+  const started = performance.now();
+  assert.equal(flattenAlertText(' '.repeat(200_000)), '');
+  assert.ok(performance.now() - started < 500, 'quadratic regex');
+  assert.equal(flattenAlertText(`${'x'.repeat(5_000)}TAIL`).length, 2_000);
+});
+
+test('an untrusted header says why on every line, then fails after 3 reads in a row', async () => {
+  const config = normalizeConfig({ language: 'fr' });
+  const readAt = (header, headers = {}) => {
+    restoreFetch();
+    stubFetch(alertsRoutes([lineAlert('tram')], header, headers));
+    return fetchLineStatus(config, { now: NOW_MS });
+  };
+  assert.equal(UNTRUSTED_HEADER_READS, 3);
+  const stale = await readAt(NOW - 40 * 60);
+  for (const line of stale.lines) {
+    assert.equal(line.status, LINE_STATUS.UNKNOWN);
+    assert.match(line.message, /n’est plus mis à jour depuis 40 min/);
+  }
+  const ahead = await readAt(NOW + 20 * 60);
+  assert.match(ahead.lines[0].message, /daté de 20 min dans le futur/);
+  await assert.rejects(readAt(NOW - 40 * 60), (err) => {
+    assert.ok(err instanceof RealtimeApiError);
+    assert.match(err.userMessage.en, /not been updated for 40 min/);
+    assert.match(err.userMessage.fr, /état des lignes inconnu/);
+    return true;
+  });
+  // A good header resets the count.
+  assert.equal(statuses(await readAt(NOW - 60)).tram, LINE_STATUS.DISRUPTED);
+  assert.equal((await readAt(NOW - 40 * 60)).lines[0].status, LINE_STATUS.UNKNOWN);
+  // One feed stale among three: nothing is trusted, not even the live ones.
+  clearLineStatusMemory();
+  const one = await readAt(NOW - 60, { M: NOW - 20 * 60 });
+  assert.ok(one.lines.every((line) => line.status === LINE_STATUS.UNKNOWN));
+  // 14 minutes is still live (rebuilt every minute, stale after 15).
+  clearLineStatusMemory();
+  assert.equal(statuses(await readAt(NOW - 14 * 60)).tram, LINE_STATUS.DISRUPTED);
+  // English when the user reads English.
+  clearLineStatusMemory();
+  restoreFetch();
+  stubFetch(alertsRoutes([], NOW - 40 * 60));
+  const english = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
+  assert.match(english.lines[0].message, /^The Kraków GTFS alerts feed has not been updated/);
+});
+
+test('a header a few minutes ahead (clocks drift) is read; past 5 minutes it is not', async () => {
+  for (const [ahead, trusted] of [
+    [4 * 60, true],
+    [6 * 60, false],
+  ]) {
+    clearLineStatusMemory();
+    restoreFetch();
+    stubFetch(alertsRoutes([lineAlert('bus')], NOW, { T: NOW + ahead }));
+    const status = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
+    assert.equal(
+      statuses(status).bus,
+      trusted ? LINE_STATUS.DISRUPTED : LINE_STATUS.UNKNOWN,
+      `${ahead} s ahead`,
+    );
+  }
+});
+
+test('the message of a line is bounded, cut at a word', () => {
+  const long = Array.from({ length: 4000 }, (_, index) => `word${index}`).join(' ');
+  const status = read([lineAlert('tram', long)]);
+  const message = status.lines.find((line) => line.id === 'tram').message;
+  assert.ok(message.length <= MAX_MESSAGE, `length ${message.length}`);
+  assert.ok(message.length > MAX_MESSAGE - 20);
+  assert.ok(message.endsWith('…'));
+  assert.match(message.slice(0, -1), /word\d+$/);
+  assert.equal(boundMessage('short'), 'short');
+  assert.equal(boundMessage('x'.repeat(MAX_MESSAGE)), 'x'.repeat(MAX_MESSAGE));
+  assert.equal(boundMessage('x'.repeat(MAX_MESSAGE + 1)).length, MAX_MESSAGE);
+});
