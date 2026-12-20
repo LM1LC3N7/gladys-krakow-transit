@@ -437,6 +437,16 @@ function readEntitySelector(reader) {
       entity.routeId = reader.readString();
     } else if (field === 3 && wire === WIRE.VARINT) {
       entity.routeType = reader.readSignedVarint();
+    } else if (field === 4 && wire === WIRE.LENGTH_DELIMITED) {
+      // A TripDescriptor: the alert is about one trip (a cancelled run), not
+      // the whole line (review r1, M1). Its trip_id, or "" when it names none.
+      const trip = reader.readMessage();
+      entity.tripId = '';
+      forEachField(trip, (tripField, tripWire) => {
+        if (tripField !== 1 || tripWire !== WIRE.LENGTH_DELIMITED) return false;
+        entity.tripId = trip.readString();
+        return true;
+      });
     } else if (field === 5 && wire === WIRE.LENGTH_DELIMITED) {
       entity.stopId = reader.readString();
     } else {

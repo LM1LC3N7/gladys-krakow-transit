@@ -85,6 +85,14 @@ test('route ids become the labels riders use', () => {
   // Without its group, an id is nobody's.
   assert.equal(routeLabel('130'), null);
   assert.equal(routeLabel('nope'), null);
+  // I2: a bus line the shipped table does not know (A, M: route_id = short
+  // name) shows its route_id; never a tram route_id, nor a sentence.
+  assert.equal(routeLabel('A_999'), '999');
+  assert.equal(routeLabel('M_K7'), 'K7');
+  assert.equal(routeLabel('T_route_999'), null);
+  assert.equal(routeLabel('A_two words'), null);
+  assert.equal(routeLabel(`A_${'9'.repeat(17)}`), null);
+  assert.equal(routeLabel('A_'), null);
   assert.equal(normalizeRoute(' 0130 '), '130');
   assert.equal(normalizeRoute('0'), '0');
   assert.equal(normalizeRoute('a1'), 'A1');

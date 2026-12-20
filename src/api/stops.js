@@ -14,7 +14,7 @@
 // -----------------------------------------------------------------------------
 
 import { readFileSync } from 'node:fs';
-import { NETWORK } from '../network.js';
+import { groupOf, NETWORK, unprefixed } from '../network.js';
 import { runtimeRouteLabel } from './routeTable.js';
 
 const DATA_DIR = new URL('../../gtfs/', import.meta.url);
@@ -84,15 +84,27 @@ export function stopByCode(code) {
   return null;
 }
 
+/** The longest route_id read as its own label: a line number, not a sentence. */
+const MAX_OWN_LABEL = 16;
+
 /**
  * The label of a route_id, behind its group ("A_139" → "139", "T_route_2" →
  * "7"), or null when no table knows it: the tram route table of the day first
- * (src/api/routeTable.js), else the one shipped in gtfs/routes.json.
+ * (src/api/routeTable.js), else the one shipped in gtfs/routes.json, else,
+ * for a group whose route_id is the number riders read
+ * (`NETWORK.gtfs.routeIdIsLabel`), the route_id itself: a bus line newer than
+ * the shipped table shows its number, never nothing (review r1, I2).
  * @param {string | undefined} routeId
  */
 export function routeLabel(routeId) {
   if (routeId === undefined || routeId === null) return null;
-  return runtimeRouteLabel(routeId) ?? loadRoutes()[String(routeId)] ?? null;
+  const id = String(routeId);
+  const known = runtimeRouteLabel(id) ?? loadRoutes()[id];
+  if (known) return known;
+  const group = groupOf(id);
+  if (!group || !NETWORK.gtfs.routeIdIsLabel?.includes(group.id)) return null;
+  const own = unprefixed(id).trim();
+  return own && own.length <= MAX_OWN_LABEL && /^[\p{L}\p{N}._-]+$/u.test(own) ? own : null;
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   pickText,
 } from '../src/api/lines.js';
 import { clearRealtimeCache, RealtimeApiError } from '../src/api/realtime.js';
+import { clearPauses } from '../src/api/http.js';
 import { decodeAlerts } from '../src/api/gtfsRealtime.js';
 import { normalizeConfig } from '../src/config.js';
 import { flattenAlertText, NETWORK } from '../src/network.js';
@@ -42,6 +43,7 @@ const read = (alerts, language = 'en') => {
 beforeEach(() => {
   clearRealtimeCache();
   clearLineStatusMemory();
+  clearPauses();
 });
 afterEach(() => restoreFetch());
 
@@ -91,6 +93,33 @@ test('an alert naming stops only is a notice, never a disruption', () => {
   // No entity at all: an alert of the group's feed speaks of the group.
   const none = read([lineAlert('tram', 'Utrudnienia', { informedEntities: [] })]);
   assert.equal(statuses(none).tram, LINE_STATUS.DISRUPTED);
+});
+
+test('M1: an alert naming one trip (a cancelled run) is a notice, never the whole line', () => {
+  const trip = read([
+    lineAlert('tram', 'Kurs odwołany', {
+      effect: 1,
+      informedEntities: [{ trip: { tripId: 'block_73_trip_1_service_3' } }],
+    }),
+  ]);
+  assert.equal(statuses(trip).tram, LINE_STATUS.NOTICE);
+  assert.equal(trip.lines[0].message, 'Kurs odwołany');
+  // A trip and a stop: still one run. A trip with its route named: the route
+  // decides.
+  const both = read([
+    lineAlert('bus', 'Kurs odwołany', {
+      effect: 1,
+      informedEntities: [{ trip: { tripId: 'x' } }, { stopId: '13718' }],
+    }),
+  ]);
+  assert.equal(statuses(both).bus, LINE_STATUS.NOTICE);
+  const route = read([
+    lineAlert('bus', 'Linia 130 nie kursuje', {
+      effect: 1,
+      informedEntities: [{ trip: { tripId: 'x' } }, { routeId: '130' }],
+    }),
+  ]);
+  assert.equal(statuses(route).bus, LINE_STATUS.DISRUPTED);
 });
 
 test('a detour is a notice, the worst status wins, messages of that status only', () => {
@@ -144,21 +173,49 @@ test('the status is read from the three open alerts feeds, without a key', async
   assert.equal(statuses(mobilis).tram, LINE_STATUS.NORMAL);
 });
 
-test('one alerts feed failing or unreadable fails the read, never "Normal"', async () => {
+test('I3: each alerts feed is judged apart: a feed failing makes its own line unknown only', async () => {
   for (const broken of [
     { status: 503, body: 'down' },
     { status: 200, body: '<html>Przerwa techniczna</html>' },
     { status: 200, body: '' },
   ]) {
     clearLineStatusMemory();
+    clearPauses();
     restoreFetch();
-    stubFetch({ ...alertsRoutes([], NOW), [alertsPath('T')]: broken });
-    await assert.rejects(fetchLineStatus(normalizeConfig(), { now: NOW_MS }));
+    stubFetch({ ...alertsRoutes([lineAlert('bus')], NOW), [alertsPath('T')]: broken });
+    const status = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
+    // The trams depend on T only: unknown, with the cause; never "Normal".
+    assert.equal(statuses(status).tram, LINE_STATUS.UNKNOWN, JSON.stringify(broken));
+    assert.ok(status.lines[0].message.length > 0);
+    // The buses (A and M) are read as usual.
+    assert.equal(statuses(status).bus, LINE_STATUS.DISRUPTED);
   }
-  // A body without a header timestamp cannot be told from "no alert".
+  // The Mobilis feed taken off the server (404): the trams "Normal", the
+  // buses unknown, saying the feed is gone.
+  clearPauses();
   restoreFetch();
-  stubFetch({ ...alertsRoutes([], NOW), [alertsPath('M')]: new Uint8Array(0) });
-  await assert.rejects(fetchLineStatus(normalizeConfig(), { now: NOW_MS }), /empty/);
+  stubFetch({ ...alertsRoutes([], NOW), [alertsPath('M')]: { status: 404, body: 'Not found' } });
+  const gone = await fetchLineStatus(normalizeConfig({ language: 'fr' }), { now: NOW_MS });
+  assert.equal(statuses(gone).tram, LINE_STATUS.NORMAL);
+  assert.equal(statuses(gone).bus, LINE_STATUS.UNKNOWN);
+  assert.match(gone.lines[1].message, /Alerts M .*n’est plus publié \(HTTP 404\)/);
+  // A body without a header timestamp cannot be told from "no alert".
+  clearPauses();
+  restoreFetch();
+  stubFetch({ ...alertsRoutes([], NOW), [alertsPath('A')]: new Uint8Array(0) });
+  const empty = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
+  assert.equal(statuses(empty).bus, LINE_STATUS.UNKNOWN);
+  assert.match(empty.lines[1].message, /not a real-time feed/);
+  assert.equal(statuses(empty).tram, LINE_STATUS.NORMAL);
+  // Every line failing fails the read: the outage takes over.
+  clearPauses();
+  restoreFetch();
+  stubFetch({
+    ...alertsRoutes([], NOW),
+    [alertsPath('T')]: { status: 503, body: 'down' },
+    [alertsPath('A')]: { status: 503, body: 'down' },
+  });
+  await assert.rejects(fetchLineStatus(normalizeConfig(), { now: NOW_MS }), RealtimeApiError);
 });
 
 test('the alert texts are read as one line, cut before any regex', async () => {
@@ -180,7 +237,23 @@ test('the alert texts are read as one line, cut before any regex', async () => {
   const started = performance.now();
   assert.equal(flattenAlertText(' '.repeat(200_000)), '');
   assert.ok(performance.now() - started < 500, 'quadratic regex');
-  assert.equal(flattenAlertText(`${'x'.repeat(5_000)}TAIL`).length, 2_000);
+  assert.equal(flattenAlertText(`${'x'.repeat(50_000)}TAIL`).length, 20_000);
+});
+
+test('M3: an alert text written in HTML is read as plain text', async () => {
+  assert.equal(
+    flattenAlertText(
+      '<p>Linia&nbsp;52: <b>objazd</b></p><p>przez Dietla &amp; Starowiślną&#8230;</p>',
+    ),
+    'Linia 52: objazd przez Dietla & Starowiślną…',
+  );
+  assert.equal(
+    flattenAlertText('a<br/>b &bdquo;c&rdquo; &#x2019; &unknown; 3 < 4'),
+    'a b „c” ’ &unknown; 3 < 4',
+  );
+  stubFetch(alertsRoutes([lineAlert('tram', '<div><b>Tramwaje</b> nie kursują</div>')], NOW));
+  const status = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
+  assert.equal(status.lines[0].message, 'Tramwaje nie kursują');
 });
 
 test('an untrusted header says why on every line, then fails after 3 reads in a row', async () => {
@@ -207,10 +280,22 @@ test('an untrusted header says why on every line, then fails after 3 reads in a 
   // A good header resets the count.
   assert.equal(statuses(await readAt(NOW - 60)).tram, LINE_STATUS.DISRUPTED);
   assert.equal((await readAt(NOW - 40 * 60)).lines[0].status, LINE_STATUS.UNKNOWN);
-  // One feed stale among three: nothing is trusted, not even the live ones.
+  // One feed stale among three (I3): the lines it speaks for are unknown,
+  // the others read; three stale reads in a row of that feed fail its line
+  // only.
   clearLineStatusMemory();
-  const one = await readAt(NOW - 60, { M: NOW - 20 * 60 });
-  assert.ok(one.lines.every((line) => line.status === LINE_STATUS.UNKNOWN));
+  for (let read = 1; read <= UNTRUSTED_HEADER_READS + 1; read += 1) {
+    const one = await readAt(NOW - 60, { M: NOW - 20 * 60 });
+    assert.equal(statuses(one).bus, LINE_STATUS.UNKNOWN);
+    assert.match(one.lines[1].message, /depuis 20 min/);
+    assert.equal(statuses(one).tram, LINE_STATUS.DISRUPTED);
+  }
+  // Each feed counts its own untrusted headers: T and M stale while A is
+  // live, both lines fail at the third read.
+  clearLineStatusMemory();
+  await readAt(NOW - 60, { T: NOW - 20 * 60, M: NOW - 20 * 60 });
+  await readAt(NOW - 60, { T: NOW - 20 * 60, M: NOW - 20 * 60 });
+  await assert.rejects(readAt(NOW - 60, { T: NOW - 20 * 60, M: NOW - 20 * 60 }), /header stale/);
   // 14 minutes is still live (rebuilt every minute, stale after 15).
   clearLineStatusMemory();
   assert.equal(statuses(await readAt(NOW - 14 * 60)).tram, LINE_STATUS.DISRUPTED);
@@ -229,13 +314,15 @@ test('a header a few minutes ahead (clocks drift) is read; past 5 minutes it is 
   ]) {
     clearLineStatusMemory();
     restoreFetch();
-    stubFetch(alertsRoutes([lineAlert('bus')], NOW, { T: NOW + ahead }));
+    stubFetch(alertsRoutes([lineAlert('tram')], NOW, { T: NOW + ahead }));
     const status = await fetchLineStatus(normalizeConfig(), { now: NOW_MS });
     assert.equal(
-      statuses(status).bus,
+      statuses(status).tram,
       trusted ? LINE_STATUS.DISRUPTED : LINE_STATUS.UNKNOWN,
       `${ahead} s ahead`,
     );
+    // The buses do not read the tram feed.
+    assert.equal(statuses(status).bus, LINE_STATUS.NORMAL);
   }
 });
 

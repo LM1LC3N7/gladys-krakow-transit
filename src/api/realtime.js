@@ -96,6 +96,36 @@ export const MISSING_KEY_MESSAGE = {
  * @param {string} feed the feed name, for the logs
  * @returns {RealtimeApiError}
  */
+/**
+ * A feed the server no longer publishes (HTTP 404 or 410).
+ * @param {string} feed
+ * @param {number} status
+ */
+function goneMessage(feed, status) {
+  return {
+    en: `The ${NETWORK.operator} ${feed} feed is not published any more (HTTP ${status}): no value is shown until it comes back.`,
+    fr: `Le flux ${feed} de ${NETWORK.operator} n’est plus publié (HTTP ${status}) : aucune valeur n’est affichée jusqu’à son retour.`,
+  };
+}
+
+/** A feed answered that is not GTFS-Realtime (HTML page, empty, cut short). */
+export const UNREADABLE_FEED_MESSAGE = {
+  en: `${NETWORK.operator} answered something that is not a real-time feed (a web page, an empty or cut file): the next refresh will try again.`,
+  fr: `${NETWORK.operator} a répondu autre chose qu’un flux temps réel (une page web, un fichier vide ou coupé) : le prochain rafraîchissement réessaiera.`,
+};
+
+/**
+ * A decoding error given the message the status line shows (review r1, M2);
+ * any other error as it is.
+ * @param {Error} err
+ */
+export function withUnreadableMessage(err) {
+  if (err instanceof GtfsRealtimeDecodeError && !err.userMessage) {
+    err.userMessage = UNREADABLE_FEED_MESSAGE;
+  }
+  return err;
+}
+
 export function realtimeErrorFor(status, body, feed) {
   const text = String(body ?? '').toLowerCase();
   const message = `${NETWORK.operator} ${feed} feed answered HTTP ${status}`;
@@ -118,6 +148,14 @@ export function realtimeErrorFor(status, body, feed) {
         en: `${NETWORK.operator} is rate limiting requests right now: the next refresh will try again.`,
         fr: `${NETWORK.operator} limite les requêtes en ce moment : le prochain rafraîchissement réessaiera.`,
       },
+    });
+  }
+  if (status === 404 || status === 410) {
+    // A feed taken off the server (review r1, M2): said as such; the source
+    // pauses like after a 5xx (`pauseGone` in `get`).
+    return new RealtimeApiError(`${message} (feed gone)`, {
+      status,
+      userMessage: goneMessage(feed, status),
     });
   }
   if (keyed && (status === 401 || status === 403 || text.includes('key'))) {
@@ -150,15 +188,24 @@ async function get(config, url, feed, accept) {
   try {
     response = await request(authorized.url, {
       headers: { ...authorized.headers, Accept: accept },
+      // A feed taken off the server is asked again ever later, not once per
+      // refresh without end (review r1, M2).
+      pauseGone: true,
     });
   } catch (err) {
     if (err instanceof SourcePausedError) {
       const minutes = Math.max(1, Math.ceil(err.retryInMs / 60_000));
+      const gone = err.status === 404 || err.status === 410;
       throw new RealtimeApiError(`${NETWORK.operator} ${feed} feed: ${err.message}`, {
-        userMessage: {
-          en: `${NETWORK.operator} did not answer well lately: next try in ${minutes} min.`,
-          fr: `${NETWORK.operator} a mal répondu ces derniers temps : prochain essai dans ${minutes} min.`,
-        },
+        userMessage: gone
+          ? {
+              en: `${goneMessage(feed, err.status).en} Next try in ${minutes} min.`,
+              fr: `${goneMessage(feed, err.status).fr} Prochain essai dans ${minutes} min.`,
+            }
+          : {
+              en: `${NETWORK.operator} did not answer well lately: next try in ${minutes} min.`,
+              fr: `${NETWORK.operator} a mal répondu ces derniers temps : prochain essai dans ${minutes} min.`,
+            },
       });
     }
     // A network error message may quote the URL, and the URL may hold the key.
@@ -424,7 +471,7 @@ async function getGroupFeed(config, group, stopIds, { now, mono, fresh }) {
       logger.debug(`TripUpdates ${group.id}: ${err.message}, the last good read stands in`);
       return decodedFor(group.id, lastGood, stopIds);
     }
-    throw err;
+    throw withUnreadableMessage(err);
   }
 }
 
@@ -513,8 +560,8 @@ export function boardFromFeed(feed, stop, nowSeconds) {
     if (event.time < nowSeconds - DEPARTED_GRACE_SECONDS) continue;
     const seen = trips?.get(stopTime.tripId);
     // The tram feed names no route_id: the route table of the day knows the
-    // route of every trip_id (a trip it does not know asks for the next
-    // version of the archive).
+    // route of the trip_id, or of its block for a first trip (a trip of an
+    // unknown block asks for the next version of the archive).
     const routeId = stopTime.routeId ?? routeOfTrip(stopTime.tripId) ?? undefined;
     if (routeId === undefined) noteTripId(stopTime.tripId);
     noteRouteId(routeId);
@@ -567,10 +614,14 @@ export function departuresFromFeed(feed, stop, nowSeconds) {
   return boardFromFeed(feed, stop, nowSeconds).departures;
 }
 
-/** The message of a filtered stop whose departures name no known route yet. */
+/**
+ * The message of a filtered stop whose departures all name no known line: a
+ * trip no timetable lists, or a timetable not read yet. Neutral: it may be a
+ * bus or a tram, and nothing says it comes soon (review r1, I1 and I2).
+ */
 export const UNKNOWN_ROUTES_MESSAGE = {
-  en: `${NETWORK.operator} tram lines not known yet (new timetable): departures of the filtered stops unknown until the timetable is read again.`,
-  fr: `Lignes de tramway ${NETWORK.operator} pas encore connues (nouvel horaire) : passages des arrêts filtrés inconnus jusqu’à la relecture des horaires.`,
+  en: `${NETWORK.operator} does not say the line of the next departures at this stop (trip not in the timetable): departures of the filtered stop unknown.`,
+  fr: `${NETWORK.operator} ne donne pas la ligne des prochains passages à cet arrêt (course absente des horaires) : passages de l’arrêt filtré inconnus.`,
 };
 
 /**

@@ -10,9 +10,9 @@
 // alert of a group's feed counts for the line of that group — whatever it
 // names, a route, a stop or the whole group: the feed of the trams speaks of
 // the trams — except the accessibility alerts (elevators) and the alerts
-// without effect. An alert that names stops only (a closed stop, a moved
-// pole) is a notice, never a disruption: a network with one closed stop is
-// running.
+// without effect. An alert that names stops or trips only (a closed stop, a
+// moved pole, one cancelled run) is a notice, never a disruption: a network
+// with one closed stop is running.
 //
 // The status is read from the alert's effect: no service, reduced service and
 // significant delays are a disruption; a detour, a modified service or any
@@ -20,7 +20,12 @@
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
-import { RealtimeApiError, readFeed, STALE_FEED_SECONDS } from './realtime.js';
+import {
+  RealtimeApiError,
+  readFeed,
+  STALE_FEED_SECONDS,
+  withUnreadableMessage,
+} from './realtime.js';
 import {
   ALERT_EFFECT,
   ALERT_SEVERITY,
@@ -121,17 +126,17 @@ export function boundMessage(text) {
 }
 
 /**
- * Whether an alert names stops only (no route, no agency, no route type):
- * a closed stop, a moved pole.
+ * Whether an alert names stops or trips only (no route, no agency, no route
+ * type): a closed stop, a moved pole, one cancelled run (review r1, M1).
  * @param {{ informedEntities?: object[] }} alert
  */
-function stopsOnly(alert) {
+function stopsOrTripsOnly(alert) {
   const entities = alert?.informedEntities ?? [];
   return (
     entities.length > 0 &&
     entities.every(
       (entity) =>
-        entity.stopId &&
+        (entity.stopId || entity.tripId !== undefined) &&
         !entity.routeId &&
         entity.agencyId === undefined &&
         entity.routeType === undefined,
@@ -161,7 +166,7 @@ export function parseAlerts(feed, { language, now = Date.now() }) {
     if (!isActive(alert, nowSeconds)) continue;
     const affected = linesOfGroup(alert.group);
     if (affected.length === 0) continue;
-    const status = stopsOnly(alert) ? LINE_STATUS.NOTICE : classifyAlert(alert);
+    const status = stopsOrTripsOnly(alert) ? LINE_STATUS.NOTICE : classifyAlert(alert);
     const message =
       pickText(alert.headerText, language) || pickText(alert.descriptionText, language);
     for (const { id } of affected) {
@@ -200,16 +205,16 @@ export function unknownLines(message = '') {
 
 /**
  * Reads in a row whose alerts header could not be trusted (old, or ahead of
- * now) after which the read fails: the outage of src/devices/outage.js then
- * says it in the status line. Before, the lines show "Unknown" with the cause
- * as their message.
+ * now) after which that feed counts as failed: the lines it speaks for fail
+ * with it. Before, they show "Unknown" with the cause as their message.
  */
 export const UNTRUSTED_HEADER_READS = 3;
-let untrustedHeaderReads = 0;
+/** Untrusted headers in a row, per group. @type {Map<string, number>} */
+const untrustedHeaderReads = new Map();
 
 /** Forget the untrusted headers counted (configuration change, tests). */
 export function clearLineStatusMemory() {
-  untrustedHeaderReads = 0;
+  untrustedHeaderReads.clear();
 }
 
 /**
@@ -229,25 +234,49 @@ function headerMessage(cause, minutes) {
       };
 }
 
+/** The cause of a feed failing without a message of its own. */
+const FEED_FAILED_MESSAGE = {
+  en: `The ${NETWORK.operator} alerts feed of this line could not be read: line status unknown.`,
+  fr: `Le flux des alertes ${NETWORK.operator} de cette ligne n’a pas pu être lu : état de la ligne inconnu.`,
+};
+
 /**
- * Every line unknown because of the header, or, after
- * UNTRUSTED_HEADER_READS reads in a row, a failed read.
- * @param {'stale' | 'ahead'} cause
- * @param {number} seconds how far from now the header is
+ * A group's header judged: trusted (null), or untrusted with its cause, which
+ * turns into a failure after UNTRUSTED_HEADER_READS reads in a row.
+ * @param {string} group
  * @param {number} timestamp
- * @param {string} language
+ * @param {number} nowSeconds
+ * @returns {null | { message: { en: string, fr: string } } | { error: Error }}
  */
-function untrustedHeader(cause, seconds, timestamp, language) {
-  const minutes = Math.round(seconds / 60);
-  const userMessage = headerMessage(cause, minutes);
-  logger.warn(userMessage.en);
-  untrustedHeaderReads += 1;
-  if (untrustedHeaderReads >= UNTRUSTED_HEADER_READS) {
-    throw new RealtimeApiError(`${NETWORK.operator} alerts header ${cause} by ${minutes} min`, {
-      userMessage,
-    });
+function judgeHeader(group, timestamp, nowSeconds) {
+  const staleSeconds = NETWORK.realtime.alertsStaleSeconds ?? STALE_FEED_SECONDS;
+  // A feed whose header is old says nothing about now: an alert removed
+  // since, or one added, would not show. A header still ahead of now once
+  // read is a clock nobody can trust: a frozen feed would look fresh for hours.
+  const cause =
+    nowSeconds - timestamp > staleSeconds
+      ? { kind: 'stale', seconds: nowSeconds - timestamp }
+      : timestamp - nowSeconds > FUTURE_FEED_SECONDS
+        ? { kind: 'ahead', seconds: timestamp - nowSeconds }
+        : null;
+  if (!cause) {
+    untrustedHeaderReads.delete(group);
+    return null;
   }
-  return { timestamp, lines: unknownLines(userMessage[language] ?? userMessage.en) };
+  const minutes = Math.round(cause.seconds / 60);
+  const message = headerMessage(cause.kind, minutes);
+  logger.warn(`Alerts ${group}: ${message.en}`);
+  const reads = (untrustedHeaderReads.get(group) ?? 0) + 1;
+  untrustedHeaderReads.set(group, reads);
+  if (reads >= UNTRUSTED_HEADER_READS) {
+    return {
+      error: new RealtimeApiError(
+        `${NETWORK.operator} alerts ${group} header ${cause.kind} by ${minutes} min`,
+        { userMessage: message },
+      ),
+    };
+  }
+  return { message };
 }
 
 /**
@@ -269,6 +298,12 @@ export function readAlertsFeed(buffer) {
 /**
  * Read the current status of the lines.
  *
+ * Every group's feed is read and judged on its own (review r1, I3): a feed
+ * that fails, or whose header cannot be trusted, makes "Unknown" the lines it
+ * speaks for, with the cause as their message, never the others (the trams
+ * depend on T only). The read fails only when every line fails: the outage of
+ * src/devices/outage.js then says so in the status line.
+ *
  * @param {ReturnType<import('../config.js').normalizeConfig>} config
  * @param {{ now?: number }} [options]
  */
@@ -276,36 +311,47 @@ export async function fetchLineStatus(config, { now = Date.now() } = {}) {
   const nowSeconds = Math.floor(now / 1000);
   const wanted = new Set(LINES.flatMap((line) => line.groups));
   const groups = NETWORK.realtime.groups.filter((group) => wanted.has(group.id));
-  // Every feed is read, one after the other (the server is the same): a feed
-  // that fails fails the read, the outage of src/devices/outage.js says so.
-  const feeds = [];
+  // One after the other (the server is the same).
+  /** @type {Map<string, { feed?: object, message?: { en: string, fr: string }, error?: Error }>} */
+  const reads = new Map();
   for (const group of groups) {
-    const feed = readAlertsFeed(await readFeed(config, group.alertsUrl, `Alerts ${group.id}`));
-    feeds.push({ group: group.id, feed });
+    try {
+      const buffer = await readFeed(config, group.alertsUrl, `Alerts ${group.id}`);
+      const feed = readAlertsFeed(buffer);
+      reads.set(group.id, judgeHeader(group.id, feed.timestamp, nowSeconds) ?? { feed });
+    } catch (err) {
+      logger.warn(`Alerts ${group.id} not read: ${err.message}`);
+      reads.set(group.id, { error: withUnreadableMessage(err) });
+    }
   }
-  // A feed whose header is old says nothing about now: an alert removed
-  // since, or one added, would not show. Every line is unknown, never normal.
-  const staleSeconds = NETWORK.realtime.alertsStaleSeconds ?? STALE_FEED_SECONDS;
-  const oldest = Math.min(...feeds.map(({ feed }) => feed.timestamp));
-  const newest = Math.max(...feeds.map(({ feed }) => feed.timestamp));
-  if (nowSeconds - oldest > staleSeconds) {
-    return untrustedHeader('stale', nowSeconds - oldest, oldest, config.language);
-  }
-  // A header still ahead of now once read is a clock nobody can trust: a
-  // frozen feed would look fresh for hours.
-  if (newest - nowSeconds > FUTURE_FEED_SECONDS) {
-    return untrustedHeader('ahead', newest - nowSeconds, newest, config.language);
-  }
-  untrustedHeaderReads = 0;
+  const lineOf = (line) => line.groups.map((group) => reads.get(group));
+  const failed = LINES.map((line) => lineOf(line).find((read) => read.error)?.error);
+  if (failed.every(Boolean)) throw failed[0];
+
+  const trusted = [...reads].filter(([, read]) => read.feed);
   const merged = {
-    timestamp: oldest,
-    alerts: feeds.flatMap(({ group, feed }) => feed.alerts.map((alert) => ({ ...alert, group }))),
+    timestamp:
+      trusted.length > 0 ? Math.min(...trusted.map(([, read]) => read.feed.timestamp)) : undefined,
+    alerts: trusted.flatMap(([group, read]) =>
+      read.feed.alerts.map((alert) => ({ ...alert, group })),
+    ),
   };
   const { tidyAlerts } = NETWORK.realtime;
-  const status = parseAlerts(tidyAlerts ? tidyAlerts(merged) : merged, {
+  const parsed = parseAlerts(tidyAlerts ? tidyAlerts(merged) : merged, {
     language: config.language,
     now,
   });
+  const text = (message) => message?.[config.language] ?? message?.en ?? '';
+  const status = {
+    timestamp: parsed.timestamp,
+    lines: parsed.lines.map((line, index) => {
+      const own = lineOf(LINES[index]);
+      const cause = failed[index]
+        ? (failed[index].userMessage ?? FEED_FAILED_MESSAGE)
+        : own.find((read) => read.message)?.message;
+      return cause ? { ...line, status: LINE_STATUS.UNKNOWN, message: text(cause) } : line;
+    }),
+  };
   logger.debug(`Lines: ${status.lines.map((line) => `${line.id}=${line.status}`).join(', ')}`);
   return status;
 }

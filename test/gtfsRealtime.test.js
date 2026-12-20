@@ -161,6 +161,8 @@ test('decodes the alerts: periods, entities, effect, severity and translated tex
           informedEntities: [
             { agencyId: 'TL', routeId: '30053' },
             { routeType: 1, stopId: '8039' },
+            { trip: { tripId: 'block_7_trip_3_service_3' } },
+            { trip: {} },
           ],
           cause: 3,
           effect: 1,
@@ -187,6 +189,9 @@ test('decodes the alerts: periods, entities, effect, severity and translated tex
       informedEntities: [
         { agencyId: 'TL', routeId: '30053' },
         { routeType: 1, stopId: '8039' },
+        // A trip selector (M1): its trip_id, or "" when it names none.
+        { tripId: 'block_7_trip_3_service_3' },
+        { tripId: '' },
       ],
       cause: 3,
       effect: ALERT_EFFECT.NO_SERVICE,

@@ -27,6 +27,7 @@ import {
   readFloorMs,
 } from '../src/devices/pollSchedule.js';
 import { GtfsRealtimeDecodeError } from '../src/api/gtfsRealtime.js';
+import { clearPauses, pausedFor, PAUSE_MIN_MS, request } from '../src/api/http.js';
 import { NETWORK } from '../src/network.js';
 import { encodeFeed } from './helpers/gtfsRealtimeEncoder.js';
 import { tripUpdatesPath } from './helpers/fixtures.js';
@@ -574,4 +575,88 @@ test('a filtered tram stop whose trips name no known line is unknown, never "no 
       return true;
     },
   );
+});
+
+test('I2: a bus line missing from the shipped table shows its number, filtered or not', async () => {
+  stubFetch({
+    [tripUpdatesPath('A')]: groupFeed([
+      ['new', '999', '13718', 5],
+      ['old', '130', '13718', 9],
+    ]),
+  });
+  const config = normalizeConfig({ stops: '760-09, 760-09@999, 760-09@304' });
+  const [all, nine, other] = config.watched.stops;
+  const at = { now: NOW_MS, mono: NOW_MS };
+  assert.deepEqual(
+    (await fetchDepartures(config, all, at)).map((d) => [d.route, d.minutes]),
+    [
+      ['999', 5],
+      ['130', 9],
+    ],
+  );
+  assert.deepEqual(
+    (await fetchDepartures(config, nine, at)).map((d) => d.route),
+    ['999'],
+  );
+  // Another filter: "no departure", never "lines not known".
+  assert.deepEqual(await fetchDepartures(config, other, at), []);
+});
+
+test('M2: a feed taken off the server says so, and is asked again ever later', async (t) => {
+  t.after(() => clearPauses());
+  clearPauses();
+  const calls = stubFetch({ [tripUpdatesPath('T')]: { status: 404, body: '<html>404</html>' } });
+  const config = normalizeConfig({ stops: '760-01' });
+  const stop = config.watched.stops[0];
+  await assert.rejects(fetchDepartures(config, stop, { now: NOW_MS, mono: NOW_MS }), (err) => {
+    assert.ok(err instanceof RealtimeApiError);
+    assert.match(err.userMessage.en, /TripUpdates T feed is not published any more \(HTTP 404\)/);
+    assert.match(err.userMessage.fr, /n’est plus publié \(HTTP 404\)/);
+    return true;
+  });
+  // Paused like after a 5xx: no request, the same cause, and when to try.
+  const url = NETWORK.realtime.groups.find((group) => group.id === 'T').tripUpdatesUrl;
+  assert.ok(pausedFor(url) > PAUSE_MIN_MS * 0.9);
+  clearRealtimeCache();
+  await assert.rejects(fetchDepartures(config, stop, { now: NOW_MS, mono: NOW_MS }), (err) => {
+    assert.match(err.userMessage.en, /not published any more \(HTTP 404\).* Next try in \d+ min\./);
+    return true;
+  });
+  assert.equal(calls.length, 1);
+  // A 410 too; a 404 of a source that does not ask for it (a directory) never
+  // pauses.
+  clearPauses();
+  restoreFetch();
+  stubFetch({
+    [tripUpdatesPath('T')]: { status: 410, body: '' },
+    '/elsewhere': { status: 404, body: '' },
+  });
+  clearRealtimeCache();
+  await assert.rejects(fetchDepartures(config, stop, { now: NOW_MS, mono: NOW_MS }), /feed gone/);
+  assert.ok(pausedFor(url) > 0);
+  const other = new URL('/elsewhere', url).href;
+  assert.equal((await request(other)).status, 404);
+  assert.equal(pausedFor(other), 0);
+});
+
+test('M2: a feed that is not GTFS-Realtime (HTML, cut) says so in the status line', async (t) => {
+  t.after(() => clearPauses());
+  const config = normalizeConfig({ stops: '760-01' });
+  for (const body of ['<html><body>Przerwa techniczna</body></html>', new Uint8Array(0)]) {
+    clearRealtimeCache();
+    restoreFetch();
+    stubFetch({ [tripUpdatesPath('T')]: { status: 200, body } });
+    await assert.rejects(
+      fetchDepartures(config, config.watched.stops[0], { now: NOW_MS, mono: NOW_MS }),
+      (err) => {
+        assert.ok(err instanceof GtfsRealtimeDecodeError);
+        assert.match(err.userMessage.en, /not a real-time feed/);
+        assert.match(
+          err.userMessage.fr,
+          /pas un flux temps réel|autre chose qu’un flux temps réel/,
+        );
+        return true;
+      },
+    );
+  }
 });

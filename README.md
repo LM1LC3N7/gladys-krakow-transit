@@ -57,18 +57,23 @@ Requires Gladys **5.3.0** or later.
   under 30 s). A pole served by buses and trams fails as a whole when one of
   its feeds fails: never a board without the trams.
 - **Tram lines**: the tram TripUpdates name no route, only the trip, and the
-  tram archive numbers its trips anew with each version (about one a day).
-  The tram archive (5 MB) is read at run time for its routes and trips
-  (`src/api/routeTable.js`): every 6 hours at most, conditionally (a 304
-  costs nothing), an hour early when a trip is not known, kept in
-  `/data/route-table.json`.
+  tram archive is versioned about once a day. The tram archive (5 MB) is
+  read at run time for its routes and trips (`src/api/routeTable.js`): every
+  6 hours at most, conditionally (a 304 costs nothing), an hour early when a
+  trip neither the archive nor its block names is seen, kept in `/data/route-table.json`. The
+  first trip of every block is missing from the archive: it takes the line
+  of its block when the block runs one line. A bus route_id missing from the
+  shipped `gtfs/routes.json` is shown as is (it is the short name in A and
+  M).
 - **Network status**: the three GTFS-Realtime ServiceAlerts feeds, every 5
-  minutes by default (rebuilt every minute). A feed older than 15 minutes,
-  or dated in the future, makes the status unknown, never "Normal".
+  minutes by default (rebuilt every minute), each judged on its own: a feed
+  failing, older than 15 minutes or dated in the future makes the lines it
+  speaks for unknown (T: trams; A, M: buses), never "Normal".
 - **Directions and stop descriptions**: [Transitous](https://transitous.org/sources/).
 - **Politeness**: a User-Agent naming the integration, one read of each feed
   per interval whatever the number of stops, bodies bounded (8 MB, the tram
-  archive 24 MB), and a pause per source after a 429, a 5xx or no answer (1
+  archive 24 MB), and a pause per source after a 429, a 5xx, a 404/410 of a
+  feed or no answer (1
   minute doubling up to 6 hours, `Retry-After` kept), saved in
   `/data/pauses.json`.
 

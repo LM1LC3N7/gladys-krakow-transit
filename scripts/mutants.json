@@ -116,26 +116,26 @@
   {
     "name": "a future alerts header trusted",
     "file": "src/api/lines.js",
-    "from": "if (newest - nowSeconds > FUTURE_FEED_SECONDS) {",
+    "from": "timestamp - nowSeconds > FUTURE_FEED_SECONDS",
+    "to": "false"
+  },
+  {
+    "name": "untrusted alerts header: its line read as if trusted",
+    "file": "src/api/lines.js",
+    "from": "        ? (failed[index].userMessage ?? FEED_FAILED_MESSAGE)\n        : own.find((read) => read.message)?.message;",
+    "to": "        ? (failed[index].userMessage ?? FEED_FAILED_MESSAGE)\n        : undefined;"
+  },
+  {
+    "name": "untrusted alerts header never fails its line",
+    "file": "src/api/lines.js",
+    "from": "if (reads >= UNTRUSTED_HEADER_READS) {",
     "to": "if (false) {"
-  },
-  {
-    "name": "untrusted alerts header without its cause",
-    "file": "src/api/lines.js",
-    "from": "lines: unknownLines(userMessage[language] ?? userMessage.en)",
-    "to": "lines: unknownLines()"
-  },
-  {
-    "name": "untrusted alerts header never fails the read",
-    "file": "src/api/lines.js",
-    "from": "if (untrustedHeaderReads >= UNTRUSTED_HEADER_READS)",
-    "to": "if (false)"
   },
   {
     "name": "untrusted alerts headers never forgotten",
     "file": "src/api/lines.js",
-    "from": "  untrustedHeaderReads = 0;\n  const merged",
-    "to": "  const merged"
+    "from": "    untrustedHeaderReads.delete(group);\n    return null;",
+    "to": "    return null;"
   },
   {
     "name": "TripUpdates cache outlives the poll schedule (120 s reads)",
@@ -278,8 +278,8 @@
   {
     "name": "r1 I4: the previous table not looked up for trips",
     "file": "src/api/routeTable.js",
-    "from": "table?.trips.get(id) ?? previous?.trips.get(id);",
-    "to": "table?.trips.get(id);"
+    "from": "    previous?.trips.get(id) ??\n    blockTrip(table",
+    "to": "    blockTrip(table"
   },
   {
     "name": "r1 I4: the previous table not restored from /data",
@@ -368,7 +368,7 @@
   {
     "name": "Kraków: an alert naming stops only disrupts",
     "file": "src/api/lines.js",
-    "from": "stopsOnly(alert) ? LINE_STATUS.NOTICE : classifyAlert(alert)",
+    "from": "stopsOrTripsOnly(alert) ? LINE_STATUS.NOTICE : classifyAlert(alert)",
     "to": "classifyAlert(alert)"
   },
   {
@@ -378,10 +378,10 @@
     "to": "LINES"
   },
   {
-    "name": "Kraków: the freshest alerts feed decides",
+    "name": "r1 I3: one good feed forgets the untrusted headers of the others",
     "file": "src/api/lines.js",
-    "from": "if (nowSeconds - oldest > staleSeconds) {",
-    "to": "if (nowSeconds - newest > staleSeconds) {"
+    "from": "    untrustedHeaderReads.delete(group);\n    return null;",
+    "to": "    untrustedHeaderReads.clear();\n    return null;"
   },
   {
     "name": "Kraków: alerts stale after 30 min, not 15",
@@ -430,5 +430,125 @@
     "file": "src/network.js",
     "from": "    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nexport const NETWORK",
     "to": "    .trim();\n}\n\nexport const NETWORK"
+  },
+  {
+    "name": "r1 I1: no line inferred from the block",
+    "file": "src/api/routeTable.js",
+    "from": "    blockTrip(table, id)?.route ??\n    blockTrip(previous, id)?.route ??\n",
+    "to": "    blockTrip(previous, id)?.route ??\n"
+  },
+  {
+    "name": "r1 I1: a trip after the known ones of its block inferred",
+    "file": "src/api/routeTable.js",
+    "from": "block.number >= known.first",
+    "to": "false"
+  },
+  {
+    "name": "r1 I1: a block of two lines gives one of them",
+    "file": "src/api/routeTable.js",
+    "from": "    if (known.route !== route) known.route = null;\n",
+    "to": "\n"
+  },
+  {
+    "name": "r1 I1: the first trip of a block of two lines asks the archive every hour",
+    "file": "src/api/routeTable.js",
+    "from": "  if (blockTrip(table, id)?.gap) return;\n",
+    "to": "\n"
+  },
+  {
+    "name": "r1 I2: no bus route_id fallback",
+    "file": "src/api/stops.js",
+    "from": "!NETWORK.gtfs.routeIdIsLabel?.includes(group.id)",
+    "to": "true"
+  },
+  {
+    "name": "r1 I2: a tram route_id shown as its label",
+    "file": "src/api/stops.js",
+    "from": "!NETWORK.gtfs.routeIdIsLabel?.includes(group.id)",
+    "to": "false"
+  },
+  {
+    "name": "r1 I2: any route_id shown, sentences included",
+    "file": "src/api/stops.js",
+    "from": "own && own.length <= MAX_OWN_LABEL && /^[\\p{L}\\p{N}._-]+$/u.test(own) ? own : null",
+    "to": "own || null"
+  },
+  {
+    "name": "r1 I3: one feed failing fails every line",
+    "file": "src/api/lines.js",
+    "from": "if (failed.every(Boolean)) throw failed[0];",
+    "to": "if (failed.some(Boolean)) throw failed[0];"
+  },
+  {
+    "name": "r1 I3: every line failing does not fail the read",
+    "file": "src/api/lines.js",
+    "from": "if (failed.every(Boolean)) throw failed[0];",
+    "to": ""
+  },
+  {
+    "name": "r1 I3: a failed feed leaves its line as read",
+    "file": "src/api/lines.js",
+    "from": "      const cause = failed[index]\n",
+    "to": "      const cause = false\n"
+  },
+  {
+    "name": "r1 M1: an alert of one trip disrupts the line",
+    "file": "src/api/lines.js",
+    "from": "(entity.stopId || entity.tripId !== undefined)",
+    "to": "entity.stopId"
+  },
+  {
+    "name": "r1 M1: a trip selector without trip_id not read as a trip",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "      entity.tripId = '';\n",
+    "to": "\n"
+  },
+  {
+    "name": "r1 M2: a 404 of a feed never pauses",
+    "file": "src/api/http.js",
+    "from": "const gone = pauseGone && (",
+    "to": "const gone = false && ("
+  },
+  {
+    "name": "r1 M2: every 404 pauses (directories too)",
+    "file": "src/api/http.js",
+    "from": "const gone = pauseGone && (",
+    "to": "const gone = true && ("
+  },
+  {
+    "name": "r1 M2: a gone feed without its message",
+    "file": "src/api/realtime.js",
+    "from": "if (status === 404 || status === 410) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "r1 M2: an unreadable feed without its message",
+    "file": "src/api/realtime.js",
+    "from": "if (err instanceof GtfsRealtimeDecodeError && !err.userMessage) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "r1 M3: HTML tags kept",
+    "file": "src/network.js",
+    "from": "    .replace(/<[^<>]*>/g, '')\n",
+    "to": "\n"
+  },
+  {
+    "name": "r1 M3: HTML entities kept",
+    "file": "src/network.js",
+    "from": "    .replace(/&(#?\\w+);/g, readEntity)\n",
+    "to": "\n"
+  },
+  {
+    "name": "r1 M4: no attribution during a partial outage",
+    "file": "src/status.js",
+    "from": "${all ? '' : credit.en}",
+    "to": ""
+  },
+  {
+    "name": "r1 M6: republication on the wall clock",
+    "file": "src/devices/stateCache.js",
+    "from": "now = performance.now()",
+    "to": "now = Date.now()"
   }
 ]

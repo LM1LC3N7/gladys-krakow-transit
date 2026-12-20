@@ -100,16 +100,54 @@ export function stopNameOf(row) {
 }
 
 /** The longest alert text read before tidying: the message is cut at 500 anyway. */
-const MAX_ALERT_TEXT = 2_000;
+const MAX_ALERT_TEXT = 20_000;
+
+const ENTITIES = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  bdquo: '„',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  hellip: '…',
+};
 
 /**
- * An alert text read as one line (no alert was published on 2026-12-20: the
- * texts of Kraków are not known yet, any line break is folded).
+ * The character of an HTML entity, named or numeric (`&#8217;`, `&#x2019;`);
+ * an unknown one is kept as written.
+ * @param {string} entity
+ * @param {string} name
+ */
+function readEntity(entity, name) {
+  const numeric = /^#(x[0-9a-f]+|\d+)$/i.exec(name);
+  if (numeric) {
+    const code =
+      numeric[1][0].toLowerCase() === 'x' ? parseInt(numeric[1].slice(1), 16) : Number(numeric[1]);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+  }
+  return ENTITIES[name.toLowerCase()] ?? entity;
+}
+
+/**
+ * An alert text read as one line of plain text (no alert was published on
+ * 2026-12-20: the texts of Kraków are not known yet, they may be HTML): tags
+ * dropped, entities read, blank runs folded. Same rule as
+ * gladys-adelaide-metro's `htmlToText` (review r1, M3).
  * @param {unknown} text
  */
 export function flattenAlertText(text) {
   return String(text ?? '')
     .slice(0, MAX_ALERT_TEXT)
+    .replace(/<\/?(p|li|ul|ol|div|br|h\d)\b[^<>]*>/gi, ' ')
+    .replace(/<[^<>]*>/g, '')
+    .replace(/&(#?\w+);/g, readEntity)
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -142,6 +180,10 @@ export const NETWORK = {
     scheduleOnlyRoutes: [],
     // The short names are what riders read ("52", "139", "902").
     routeLabel: () => null,
+    // The groups whose route_id is the short name (2026-12-20: 161 routes of
+    // A and 33 of M, none apart): a line the shipped table does not know
+    // shows its route_id. Not the trams ("route_2" is the 7).
+    routeIdIsLabel: ['A', 'M'],
   },
 
   /**
@@ -175,10 +217,12 @@ export const NETWORK = {
     alertsStaleSeconds: 15 * 60,
     /**
      * The route table read at run time (src/api/routeTable.js): the tram
-     * archive. Its trip_ids are numbered anew with each version (one a day or
-     * so: "block_135_trip_1_service_3"), and the tram TripUpdates carry the
-     * trip_id only: a table shipped with the image would name no tram a day
-     * after a release. Its ids carry the group in front, like the rest.
+     * archive. It comes out in a new version about once a day, its trip_ids
+     * ("block_135_trip_2_service_3") may be numbered anew, and the tram
+     * TripUpdates carry the trip_id only: a table shipped with the image
+     * could name no tram a day after a release. The first trip of each block
+     * is not in it: its line is the one of its block. Its ids carry the group
+     * in front, like the rest.
      */
     routeTable: { group: 'T', url: `${FEEDS}/GTFS_KRK_T.zip` },
     /**

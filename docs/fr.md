@@ -68,10 +68,15 @@ minutes ».
 - **Numéros des lignes de tramway** : le flux des tramways nomme la course,
   pas la ligne. L’intégration lit les horaires des tramways (un fichier de
   5 Mo) au démarrage, puis toutes les 6 heures au plus (seulement s’ils ont
-  changé), et les garde dans son dossier de données. Avant la première
-  lecture, ou pour une course d’un tout nouvel horaire, un tramway s’affiche
-  sans son numéro ; un arrêt filtré sur des lignes de tramway dit alors que
-  les lignes ne sont pas encore connues, plutôt qu’« aucun passage ».
+  changé), et les garde dans son dossier de données. La première course de
+  chaque tramway de la journée manque à ce fichier : elle prend la ligne des
+  autres courses du tramway. Un tramway s’affiche sans son numéro avant la
+  première lecture, pour une course d’horaires pas encore lus, ou pour la
+  première course d’un tramway qui change de ligne dans la journée (quelques
+  tramways) ; un arrêt filtré sur des lignes dit alors que la ligne de ses
+  prochains passages n’est pas connue, plutôt qu’« aucun passage ». Une ligne
+  de bus plus récente que l’intégration s’affiche avec le numéro que donne le
+  flux.
 - **Directions et descriptions des arrêts** : Transitous, un service
   communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
   redémarrage de l’intégration interroge de nouveau).
@@ -79,8 +84,8 @@ minutes ».
   les 5 minutes par défaut (ils sont reconstruits chaque minute ; 60 secondes
   au moins).
 
-Quand un serveur répond par une erreur, est surchargé (HTTP 429, 5xx) ou ne
-répond pas, l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à
+Quand un serveur est surchargé (HTTP 429, 5xx), ne publie plus un flux
+(HTTP 404, 410) ou ne répond pas, l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à
 6 heures, ou plus longtemps s’il le demande (`Retry-After`, plafonné à 6
 heures). Cette pause survit à un redémarrage de l’intégration. Une lecture en
 échec ne change rien sur les appareils ; après 3 lectures en échec d’affilée
@@ -140,12 +145,16 @@ Mobilis), un **état** (`Normal`, `Perturbé`, `Avis` ou `Inconnu`) et le
 Toute alerte active du flux des tramways compte pour les tramways, toute
 alerte des flux des bus pour les bus. Pas de service, service réduit, retards
 importants ou alerte grave sont une perturbation ; toute autre annonce est un
-avis. Une alerte qui ne nomme que des arrêts (arrêt fermé ou déplacé) est un
-avis, jamais une perturbation. Les alertes d’accessibilité sont écartées.
-`Inconnu` : l’un des trois flux d’alertes date de plus de 15 minutes (ils sont
-reconstruits chaque minute), est daté de plus de 5 minutes dans le futur, ou
-n’a pas pu être lu depuis un moment ; le message dit alors pourquoi, et après
-trois lectures de ce genre d’affilée l’état de l’intégration le dit aussi.
+avis. Une alerte qui ne nomme que des arrêts ou des courses (arrêt fermé ou
+déplacé, une course supprimée) est un avis, jamais une perturbation. Les
+alertes d’accessibilité sont écartées. Les textes d’alerte écrits en HTML
+s’affichent en texte simple. Chaque flux est jugé à part : `Inconnu` pour les
+tramways quand le flux des tramways, pour les bus quand l’un des deux flux des
+bus, n’a pas pu être lu, date de plus de 15 minutes (ils sont reconstruits
+chaque minute) ou est daté de plus de 5 minutes dans le futur ; le message dit
+alors pourquoi. L’autre ligne est lue comme d’habitude. Quand les deux lignes
+échouent, après trois lectures d’affilée l’état de l’intégration le dit
+aussi.
 Aucune alerte n’était publiée le jour où l’intégration a été écrite
 (2026-12-20) : la façon dont Cracovie rédige et classe ses alertes n’est pas
 encore connue.
@@ -169,16 +178,16 @@ encore connue.
 
 ## Dépannage
 
-| Message ou symptôme                                             | Que faire                                                                                                                        |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| « renseignez l’adresse de votre maison »                        | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez de nouveau la configuration de l’intégration.           |
-| « Gladys n’a pas partagé la position de votre maison »          | Réinstallez l’intégration en acceptant l’accès à la position, ou tapez des codes d’arrêt.                                        |
-| Rien dans l’onglet Découverte                                   | Lisez le message de la page de configuration : il dit ce qui manque.                                                             |
-| « L’arrêt … n’est pas dans la liste des arrêts Kraków GTFS »    | Vérifiez le code avec **Chercher un arrêt**. Un tout nouvel arrêt arrive avec la version suivante de l’intégration.              |
-| « Kraków GTFS a mal répondu récemment : prochain essai dans … » | Rien à faire : l’intégration réessaie seule à ce moment-là ; les appareils affichent 999 / `Inconnu`.                            |
-| « Lignes de tramway Kraków GTFS pas encore connues »            | Rien à faire : les horaires des tramways sont relus dans l’heure.                                                                |
-| Un arrêt reste à 999                                            | Aucun passage à venir (la nuit), ou un filtre de lignes qui ne correspond à aucune ligne du poteau.                              |
-| Un tramway sans son numéro                                      | Les horaires des tramways ne sont pas encore lus (premières minutes après un démarrage, ou serveur sans réponse) : ils arrivent. |
+| Message ou symptôme                                             | Que faire                                                                                                                                                |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| « renseignez l’adresse de votre maison »                        | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez de nouveau la configuration de l’intégration.                                   |
+| « Gladys n’a pas partagé la position de votre maison »          | Réinstallez l’intégration en acceptant l’accès à la position, ou tapez des codes d’arrêt.                                                                |
+| Rien dans l’onglet Découverte                                   | Lisez le message de la page de configuration : il dit ce qui manque.                                                                                     |
+| « L’arrêt … n’est pas dans la liste des arrêts Kraków GTFS »    | Vérifiez le code avec **Chercher un arrêt**. Un tout nouvel arrêt arrive avec la version suivante de l’intégration.                                      |
+| « Kraków GTFS a mal répondu récemment : prochain essai dans … » | Rien à faire : l’intégration réessaie seule à ce moment-là ; les appareils affichent 999 / `Inconnu`.                                                    |
+| « Kraków GTFS ne donne pas la ligne des prochains passages »    | Un tramway dont la course n’est dans aucun horaire (sa première course, quand il change de ligne) : il s’affiche sur l’arrêt sans filtre.                |
+| Un arrêt reste à 999                                            | Aucun passage à venir (la nuit), ou un filtre de lignes qui ne correspond à aucune ligne du poteau.                                                      |
+| Un tramway sans son numéro                                      | Les horaires des tramways ne sont pas encore lus (premières minutes après un démarrage, ou serveur sans réponse), ou la course n’est dans aucun horaire. |
 
 ## Vie privée, données et licences
 

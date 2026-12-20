@@ -53,10 +53,11 @@ function signatureOf(state) {
  * refresh rather than a reset.
  *
  * @param {{ device_feature_external_id: string, state?: unknown, text?: unknown }[]} states
- * @param {number} [now] injectable clock, for tests
+ * @param {number} [now] monotonic clock (a wall clock set back would hold
+ *   the republication), injectable for tests
  * @returns {typeof states} the subset to publish, possibly empty
  */
-export function changedStates(states, now = Date.now()) {
+export function changedStates(states, now = performance.now()) {
   const worthPublishing = [];
 
   for (const state of states) {

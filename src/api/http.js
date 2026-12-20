@@ -49,12 +49,14 @@ export class SourcePausedError extends Error {
   /**
    * @param {string} source
    * @param {number} retryInMs
+   * @param {number} [status] the HTTP status of the last failure, when known
    */
-  constructor(source, retryInMs) {
+  constructor(source, retryInMs, status) {
     super(`${source} paused after failures, next try in ${Math.ceil(retryInMs / 1000)} s`);
     this.name = 'SourcePausedError';
     this.source = source;
     this.retryInMs = retryInMs;
+    this.status = status;
   }
 }
 
@@ -125,10 +127,10 @@ export function pauseFor(failures, asked) {
   return Math.min(PAUSE_MAX_MS, Math.max(growing, asked ?? 0));
 }
 
-function recordFailure(key, asked, atLeast = 0) {
+function recordFailure(key, asked, atLeast = 0, status = undefined) {
   const failures = Math.max((pauses.get(key)?.failures ?? 0) + 1, atLeast);
   const ms = pauseFor(failures, asked);
-  pauses.set(key, { until: clock.monotonic() + ms, failures });
+  pauses.set(key, { until: clock.monotonic() + ms, failures, status });
   logger.warn(`${key}: failure #${failures}, paused for ${Math.round(ms / 1000)} s`);
   schedulePausesSave();
 }
@@ -286,18 +288,23 @@ export async function resetPauseStore() {
 /**
  * `fetch` with the integration's timeout and User-Agent, unless the source is
  * paused (`SourcePausedError`, nothing sent). A 429, a 5xx or no answer
- * pauses the source; any other answer lifts its pause.
+ * pauses the source, and so does a 404 or a 410 with `pauseGone` (a feed taken
+ * off the server, not a stop unknown to a directory); any other answer lifts
+ * its pause.
  *
  * @param {string} url
- * @param {{ headers?: Record<string, string>, timeoutMs?: number }} [options]
+ * @param {{ headers?: Record<string, string>, timeoutMs?: number, pauseGone?: boolean }} [options]
  *   `timeoutMs` covers the answer and its body (the static GTFS archive is
  *   given longer than a feed)
  * @returns {Promise<Response>}
  */
-export async function request(url, { headers = {}, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+export async function request(
+  url,
+  { headers = {}, timeoutMs = REQUEST_TIMEOUT_MS, pauseGone = false } = {},
+) {
   const key = sourceKey(url);
   const left = pausedFor(url);
-  if (left > 0) throw new SourcePausedError(new URL(url).host, left);
+  if (left > 0) throw new SourcePausedError(new URL(url).host, left, pauses.get(key)?.status);
   let response;
   try {
     response = await fetch(url, {
@@ -308,10 +315,13 @@ export async function request(url, { headers = {}, timeoutMs = REQUEST_TIMEOUT_M
     recordFailure(key, null);
     throw err;
   }
-  if (response.status === 429 || response.status >= 500) {
+  const gone = pauseGone && (response.status === 404 || response.status === 410);
+  if (response.status === 429 || response.status >= 500 || gone) {
     recordFailure(
       key,
       retryAfterMs(response.headers.get('retry-after'), response.headers.get('date'), clock.now()),
+      0,
+      response.status,
     );
   } else {
     recordSuccess(key);

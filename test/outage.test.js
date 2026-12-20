@@ -275,6 +275,21 @@ test('every created device in outage: the integration is not "connected"', async
   assert.match(status.message.en, /Every device shows/);
 });
 
+test('M4: one device in outage, another still publishing: the attribution stays', async () => {
+  const gladys = createdGladys();
+  stubFetch({ [TRIPS]: { status: 503, body: 'down' }, ...alertsRoutes([]) });
+  for (let i = 0; i < OUTAGE_AFTER_FAILURES; i += 1) {
+    clearPauses();
+    await poll(gladys, STOP_ID);
+    await poll(gladys, LINES_ID);
+  }
+  const status = describeStatus(gladys, config);
+  assert.equal(status.connected, true);
+  assert.match(status.message.en, /1 device\(s\) show/);
+  assert.ok(status.message.en.endsWith(NETWORK.attribution.en), status.message.en);
+  assert.ok(status.message.fr.endsWith(NETWORK.attribution.fr), status.message.fr);
+});
+
 test('a line outage drops the scene memory: no event across the hole', async () => {
   const gladys = createdGladys();
   stubFetch(alertsRoutes([lineAlert('tram')]));

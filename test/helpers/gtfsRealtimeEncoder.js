@@ -93,6 +93,7 @@ function alert(value) {
         ...stringField(1, selector.agencyId),
         ...stringField(2, selector.routeId),
         ...varintField(3, selector.routeType),
+        ...(selector.trip === undefined ? [] : bytesField(4, stringField(1, selector.trip.tripId))),
         ...stringField(5, selector.stopId),
       ]),
     ),

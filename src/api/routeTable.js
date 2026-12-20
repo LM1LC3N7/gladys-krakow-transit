@@ -1,21 +1,32 @@
 // -----------------------------------------------------------------------------
 // The tram route table of the day: route_id → the label riders read
-// ("T_route_2" → "7"), trip_id → route_id ("T_block_135_trip_1_service_3" →
+// ("T_route_2" → "7"), trip_id → route_id ("T_block_135_trip_2_service_3" →
 // "T_route_2"). Every id carries its group in front (src/network.js).
 //
 // Why at run time: the tram TripUpdates of Kraków name the trip_id only, no
 // route_id (2026-12-20: 2,101 stop time updates, none with a route), and the
-// tram archive numbers its trip_ids anew with each version (one a day or so:
-// "block_135_trip_1_service_3", version 20261219). A table shipped with the
-// image would name no tram a day after a release. The stop_ids and stop codes
+// tram archive comes out in a new version about once a day (20261219): its
+// trip_ids ("block_135_trip_2_service_3") may well be numbered anew (only
+// one version seen so far, review r1). A table shipped with the image could
+// name no tram a day after a release. The stop_ids and stop codes
 // are stable: the stop table stays shipped (gtfs/). The bus groups name their
 // route_id in the feed: they need no table of the day.
+//
+// The first trip of every block is not in the archive (2026-12-20: in the
+// 1,033 blocks of version 20261219, the smallest trip is always "trip_2"),
+// yet the feed runs it with its passenger stops ("block_73_trip_1_service_3",
+// 26 stops). Its line is the one of its block: a trip the archive does not
+// list, numbered before the first trip of its block and service, takes the
+// line of that block when the block runs one line only (1,000 blocks of
+// 1,033); a block of several lines leaves it unknown (review r1, I1).
 //
 // The archive (5 MB) is read from the open data server:
 //   - every 6 hours at most, with `If-None-Match` / `If-Modified-Since` (a 304
 //     costs nothing), and an hour after a failure;
 //   - an hour early when a feed names a trip or a route the table does not
-//     know (a new version came out), never sooner;
+//     know (a new version came out), never sooner; the first trip of a block
+//     of several lines is not a new version (no archive names it): it asks
+//     nothing;
 //   - the table and the time of the last attempt are kept in
 //     /data/route-table.json, so a restart neither downloads it again nor
 //     tries again sooner (the attempt is dated in /data before the request);
@@ -95,8 +106,56 @@ export function labelOfRoute(route) {
 
 /**
  * @typedef {{ routes: Map<string, string>, trips: Map<string, string>,
+ *   blocks: Map<string, { route: string | null, first: number }>,
  *   etag: string, lastModified: string, feedVersion: string }} RouteTable
  */
+
+/** "block_73_trip_1_service_3" → its block and service, and its trip number. */
+const BLOCK_TRIP = /^(block_[^_]+)_trip_(\d{1,6})_(service_.+)$/;
+
+/**
+ * The block, service and number of a trip_id of the archive, or null.
+ * @param {string} tripId
+ */
+function blockOf(tripId) {
+  const match = BLOCK_TRIP.exec(tripId);
+  return match ? { key: `${match[1]}|${match[3]}`, number: Number(match[2]) } : null;
+}
+
+/**
+ * Per block and service: its line (null when it runs several) and its first
+ * trip number. @param {Map<string, string>} trips
+ */
+export function blocksOf(trips) {
+  const blocks = new Map();
+  for (const [trip, route] of trips) {
+    const block = blockOf(trip);
+    if (!block) continue;
+    const known = blocks.get(block.key);
+    if (!known) {
+      blocks.set(block.key, { route, first: block.number });
+      continue;
+    }
+    if (known.route !== route) known.route = null;
+    known.first = Math.min(known.first, block.number);
+  }
+  return blocks;
+}
+
+/**
+ * What a table says of a trip the archive does not list: the line of its
+ * block (`route`), or that no archive will name it (`gap`: a first trip of a
+ * block of several lines), or nothing (a trip of a version not read yet).
+ * @param {RouteTable | null} of
+ * @param {string} id
+ * @returns {{ route: string | null, gap: boolean } | null}
+ */
+function blockTrip(of, id) {
+  const block = blockOf(id);
+  const known = block && of?.blocks.get(block.key);
+  if (!known || block.number >= known.first) return null;
+  return { route: known.route, gap: known.route === null };
+}
 
 /** @type {RouteTable | null} */
 let table = null;
@@ -152,12 +211,18 @@ export function runtimeRouteLabel(routeId) {
 
 /**
  * The route_id of a trip_id in the table of the day, else in the previous
- * one, or null. @param {string} tripId
+ * one, else the line of its block (a first trip, see the top of this file),
+ * or null. @param {string} tripId
  */
 export function routeOfTrip(tripId) {
   const id = ownId(tripId);
   if (id === null) return null;
-  const route = table?.trips.get(id) ?? previous?.trips.get(id);
+  const route =
+    table?.trips.get(id) ??
+    previous?.trips.get(id) ??
+    blockTrip(table, id)?.route ??
+    blockTrip(previous, id)?.route ??
+    undefined;
   return route === undefined ? null : `${GROUP}_${route}`;
 }
 
@@ -243,6 +308,7 @@ export async function tableFromArchive(zip, { etag = '', lastModified = '' } = {
   return {
     routes,
     trips,
+    blocks: blocksOf(trips),
     etag,
     lastModified,
     feedVersion: String(info?.feed_version ?? '').slice(0, MAX_ID_LENGTH),
@@ -352,6 +418,7 @@ function tableFromSaved(saved) {
   return {
     routes,
     trips,
+    blocks: blocksOf(trips),
     etag: text(saved.etag),
     lastModified: text(saved.lastModified),
     feedVersion: text(saved.feedVersion),
@@ -534,11 +601,14 @@ export function noteRouteId(routeId) {
 
 /**
  * A feed named this trip_id: same as `noteRouteId`, for the trips (the tram
- * feed names no route).
+ * feed names no route). The first trip of a block of several lines is no news
+ * (no archive lists it): it asks nothing.
  * @param {string | undefined} tripId
  */
 export function noteTripId(tripId) {
-  if (!ownId(tripId) || routeOfTrip(tripId) !== null) return;
+  const id = ownId(tripId);
+  if (!id || routeOfTrip(tripId) !== null) return;
+  if (blockTrip(table, id)?.gap) return;
   refreshRouteTable({ soon: true });
 }
 

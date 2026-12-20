@@ -132,6 +132,11 @@ export function describeStatus(gladys, config) {
     .filter((blueprint) => created.has(blueprint.deviceExternalId(gladys)))
     .map((blueprint) => blueprint.key);
   const outage = outageOf(createdKeys);
+  // The data shown carries its attribution (CC BY 4.0), also while another
+  // device is in outage (review r1, M4).
+  const credit = NETWORK.attribution
+    ? { en: ` ${NETWORK.attribution.en}`, fr: ` ${NETWORK.attribution.fr}` }
+    : { en: '', fr: '' };
   if (outage.keys.length > 0) {
     const why = outage.userMessage ?? {
       en: `${NETWORK.operator} is not answering right now.`,
@@ -141,8 +146,8 @@ export function describeStatus(gladys, config) {
     return {
       connected: !all,
       message: {
-        en: `${why.en} ${all ? 'Every device shows' : `${outage.keys.length} device(s) show`} “Unknown” or 999 until the next good read.`,
-        fr: `${why.fr} ${all ? 'Tous les appareils affichent' : `${outage.keys.length} appareil(s) affiche(nt)`} « Inconnu » ou 999 jusqu’à la prochaine bonne lecture.`,
+        en: `${why.en} ${all ? 'Every device shows' : `${outage.keys.length} device(s) show`} “Unknown” or 999 until the next good read.${all ? '' : credit.en}`,
+        fr: `${why.fr} ${all ? 'Tous les appareils affichent' : `${outage.keys.length} appareil(s) affiche(nt)`} « Inconnu » ou 999 jusqu’à la prochaine bonne lecture.${all ? '' : credit.fr}`,
       },
     };
   }
@@ -176,9 +181,6 @@ export function describeStatus(gladys, config) {
     : { en: '.', fr: '.' };
   // The licence of the data (CC BY 4.0) asks for its source wherever it is
   // shown: the status line says it once the devices publish.
-  const credit = NETWORK.attribution
-    ? { en: ` ${NETWORK.attribution.en}`, fr: ` ${NETWORK.attribution.fr}` }
-    : { en: '', fr: '' };
   return {
     connected: true,
     message: {

@@ -818,3 +818,154 @@ test('m4: a table too large for /data is saved without its previous table, then 
   assert.equal(calls.length, 0, 'the attempt of the last hour holds');
   assert.equal(pendingLoadRetryMs(), null, 'not read again in a loop');
 });
+
+/**
+ * A tram archive shaped like Kraków's (review r1, I1): trip_ids
+ * "block_N_trip_k_service_S", the first trip of every block missing. Block 73
+ * runs the 7 (service 3) and the 3 (service 4); block 42 runs two lines.
+ */
+const blocks = () =>
+  gtfsArchive({
+    routes: [
+      ['route_2', '7'],
+      ['route_5', '3'],
+    ],
+    trips: [
+      ['block_73_trip_2_service_3', 'route_2'],
+      ['block_73_trip_3_service_3', 'route_2'],
+      ['block_73_trip_2_service_4', 'route_5'],
+      ['block_42_trip_2_service_3', 'route_2'],
+      ['block_42_trip_3_service_3', 'route_5'],
+    ],
+    version: '20261219',
+  });
+
+test('I1: the first trip of a block, missing from the archive, takes the line of its block', async () => {
+  const calls = stubFetch({ [ARCHIVE]: ok(blocks()) });
+  await startRouteTable();
+  assert.equal(calls.length, 1);
+  assert.equal(routeOfTrip('T_block_73_trip_2_service_3'), 'T_route_2');
+  // Not in the archive: the line of its block and service.
+  assert.equal(routeOfTrip('T_block_73_trip_1_service_3'), 'T_route_2');
+  assert.equal(routeOfTrip('T_block_73_trip_1_service_4'), 'T_route_5');
+  assert.equal(routeLabel(routeOfTrip('T_block_73_trip_1_service_3')), '7');
+  // A block of two lines: unknown. A trip after the known ones, a block or a
+  // service the archive does not list, any other shape: unknown.
+  for (const trip of [
+    'T_block_42_trip_1_service_3',
+    'T_block_73_trip_9_service_3',
+    'T_block_99_trip_1_service_3',
+    'T_block_73_trip_1_service_9',
+    'T_block_73_1_service_3',
+    'A_block_73_trip_1_service_3',
+  ]) {
+    assert.equal(routeOfTrip(trip), null, trip);
+  }
+
+  // A restart reads the table from /data: the blocks come back with it.
+  await stopRouteTable();
+  await resetRouteTable();
+  setRouteTableClock({ now: () => clock.wall, monotonic: () => clock.mono });
+  const none = stubFetch({ [ARCHIVE]: ok(blocks()) });
+  await startRouteTable();
+  assert.equal(none.length, 0);
+  assert.equal(routeOfTrip('T_block_73_trip_1_service_3'), 'T_route_2');
+  assert.equal(routeOfTrip('T_block_42_trip_1_service_3'), null);
+});
+
+test('I1: a first trip asks no archive; a trip of an unknown block or past the known ones does', async () => {
+  const calls = stubFetch({ [ARCHIVE]: ok(blocks()) });
+  await startRouteTable();
+  advance(ROUTE_TABLE_RETRY_MS);
+  const now = 1_800_000_000;
+  const seen = (tripId) =>
+    departuresFromFeed(
+      { stopTimes: [{ stopId: STOP, tripId, departure: { time: now + 60 } }] },
+      { id: '760-01', routes: [] },
+      now,
+    );
+  // The first trip of a block of one line, or of two lines: no archive lists
+  // it, a new version would not either.
+  seen('T_block_73_trip_1_service_3');
+  seen('T_block_42_trip_1_service_3');
+  await refreshRouteTable();
+  assert.equal(calls.length, 1);
+  // A trip after the known ones of its block: a new version, asked early.
+  seen('T_block_73_trip_9_service_3');
+  await refreshRouteTable();
+  assert.equal(calls.length, 2);
+  advance(ROUTE_TABLE_RETRY_MS);
+  seen('T_block_99_trip_1_service_3');
+  await refreshRouteTable();
+  assert.equal(calls.length, 3);
+});
+
+test('I1: a filtered tram stop shows the first trips of a block; a block of two lines stays unknown', async () => {
+  console.warn = () => {};
+  const nowMs = Date.now();
+  const now = Math.floor(nowMs / 1000);
+  stubFetch({
+    [ARCHIVE]: ok(blocks()),
+    [TRIPS]: tripsFeed(now, [['block_73_trip_1_service_3', undefined, 2]]),
+  });
+  await startRouteTable();
+  const config = normalizeConfig({ stops: '760-01@7, 760-01@3, 760-01' });
+  const [seven, three, all] = config.watched.stops;
+  clearRealtimeCache();
+  assert.deepEqual(
+    (await fetchDepartures(config, seven, { now: nowMs })).map((d) => [d.route, d.minutes]),
+    [['7', 2]],
+  );
+  // The 3 does not come: "no departure", not an error.
+  assert.deepEqual(await fetchDepartures(config, three, { now: nowMs }), []);
+  // The first trip of a block of two lines: unknown at a filtered stop, with
+  // a message that promises nothing.
+  restoreFetch();
+  stubFetch({
+    [ARCHIVE]: ok(blocks()),
+    [TRIPS]: tripsFeed(now, [
+      ['block_42_trip_1_service_3', undefined, 4],
+      ['block_73_trip_1_service_3', undefined, 6],
+    ]),
+  });
+  clearRealtimeCache();
+  await assert.rejects(fetchDepartures(config, three, { now: nowMs }), (err) => {
+    assert.deepEqual(err.userMessage, UNKNOWN_ROUTES_MESSAGE);
+    assert.doesNotMatch(err.userMessage.en, /tram|new timetable|read again/i);
+    assert.doesNotMatch(err.userMessage.fr, /tramway|nouvel horaire|relecture/i);
+    return true;
+  });
+  assert.deepEqual(
+    (await fetchDepartures(config, all, { now: nowMs })).map((d) => [d.route, d.minutes]),
+    [
+      ['', 4],
+      ['7', 6],
+    ],
+  );
+});
+
+test('M5: a trip_id of both tables names the line of the table of the day', async () => {
+  stubFetch({ [ARCHIVE]: ok() });
+  await startRouteTable();
+  assert.equal(routeOfTrip('T_T-10'), 'T_9002');
+  advance(ROUTE_TABLE_CHECK_MS);
+  // The next version gives "T-10" to another line.
+  stubFetch({
+    [ARCHIVE]: ok(
+      gtfsArchive({
+        routes: [
+          ['9001', '01'],
+          ['9002', '10'],
+        ],
+        trips: [['T-10', '9001']],
+        version: '2027 Spring',
+      }),
+      { etag: '"v2"' },
+    ),
+  });
+  await refreshRouteTable();
+  assert.equal(routeOfTrip('T_T-10'), 'T_9001');
+  assert.equal(routeLabel(routeOfTrip('T_T-10')), '1');
+  // A trip of the previous table only is still named.
+  assert.equal(routeOfTrip('T_T-1'), 'T_9001');
+});

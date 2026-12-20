@@ -42,8 +42,9 @@
   TripUpdates is in its group's stops.txt (A 9,161 of 9,161, M 1,874 of 1,874,
   T 2,101 of 2,101 stop time updates); every A and M route_id is in its
   routes.txt and equals the short name; every A and M trip_id is in its
-  trips.txt. The tram feed carries **no route_id**, and 8 of its 132 trips
-  were not in the archive of the day before (version 20261219).
+  trips.txt. The tram feed carries **no route_id**. The tram trips missing
+  from the archive are not a renumbering (as first written) but the first
+  trip of each block: no `*_trip_1_*` in the archive (review r1, I1).
 - **Stop codes**: `stop_code` "<group of poles>-<pole>" ("802-01"), the same
   for a pole in every group serving it (Rondo Mogilskie 01 = A 7471 +
   T stop_203_12519). The table merges the groups by code: 3,467 codes, 619
@@ -52,19 +53,61 @@
   decompose it): "dworzec glowny" finds "Dworzec Główny".
 - **Tram route table at run time** (`src/api/routeTable.js`, Hamilton's,
   ids behind their group): the tram feed names the trip only, and the tram
-  archive renumbers its trips with each version (one a day or so). The
-  archive (5.1 MB, 15,573 trips) is read on start, then every 6 hours at most
-  (conditional, `ROUTE_TABLE_CHECK_MS`), an hour early when a tram trip or
-  route is unknown (`noteTripId`, `noteRouteId`, tram group only), kept in
+  archive has a new version about once a day (whether its trip_ids are
+  renumbered is not known: one version seen). The archive (5.1 MB, 15,573
+  trips) is read on start, then every 6 hours at most (conditional,
+  `ROUTE_TABLE_CHECK_MS`), an hour early when a tram trip or route is
+  unknown (`noteTripId`, `noteRouteId`, tram group only), kept in
   `/data/route-table.json` (about 600 KB, the previous version kept for the
   switch). A filtered stop whose departures are all of unknown route fails
   with `UNKNOWN_ROUTES_MESSAGE`, never "no departure"; an unfiltered stop
-  shows the tram without its number. The A and M routes come from the
-  shipped `gtfs/routes.json` (route_id = short name).
+  shows the tram without its number.
+- **First trip of a block (review r1, I1)**: the archive never lists the
+  first trip of a block (version 20261219: 1,033 blocks, the smallest trip
+  is always `trip_2`), and the feed runs it with passenger stops. A trip the
+  archive does not list takes the line of its block and service
+  (`block_N_…_service_S`) when the block runs one line (1,000 blocks of
+  1,033) **and** its number is below the first trip known of the block;
+  a block of two lines leaves it unknown and asks no archive (none will name
+  it: no hourly conditional request any more); a trip of an unknown block,
+  or numbered after the known ones, is a new version and asks the archive
+  early. The table of the day wins over the previous one, exact ids before
+  blocks (test M5). The blocks are rebuilt from the trips (also from
+  /data: the saved format is unchanged). Checked on the real feed
+  2026-12-20 05:57 UTC: 136 trips, 133 in the archive, 3 inferred, 0 unknown.
+  `UNKNOWN_ROUTES_MESSAGE` is now neutral (no "tram", no "new timetable",
+  no promise of a read).
+- **Bus lines missing from the shipped table (review r1, I2)**: in A and M
+  the route_id is the short name (161 + 33 routes, 0 apart), so a route_id
+  `gtfs/routes.json` does not know is shown as is
+  (`NETWORK.gtfs.routeIdIsLabel`, 16 characters of letters, digits, `.`,
+  `_`, `-` at most); never for the trams (`route_2` is the 7).
 - **A pole fails as a whole**: a stop needing two groups fails when either
   feed fails, and the OLDEST header decides its age, so a board never shows
   the buses alone while the tram feed is down (a tram could come sooner). A
   stop of one group only does not depend on the others. Said in the docs.
+- **Alerts feeds judged one by one (review r1, I3)**: each group's alerts
+  feed is read and its header judged apart. A feed failing (error, HTML,
+  empty, 404) or untrusted (stale, ahead) makes only the lines it speaks for
+  `Unknown` with the cause as their message (T: trams; A or M: buses), at
+  once (no grace of 3 reads: same as the untrusted headers before). The
+  untrusted headers are counted per group; at the third in a row the feed
+  counts as failed. The read throws only when every line fails, and then
+  the device outage (3 failures or 5 min) says it in the status line.
+- **Trip-only alerts (r1, M1)**: the decoder reads the trip selector
+  (field 4); an alert naming only stops and trips is a notice.
+- **Gone feeds (r1, M2)**: a 404 or 410 of a GTFS-Realtime feed says "not
+  published any more" and pauses the source like a 5xx (1 min doubling to
+  6 h, `request(…, { pauseGone: true })`); Transitous and the archive keep
+  their own rule. A body that is not GTFS-Realtime (HTML, empty, cut) carries
+  `UNREADABLE_FEED_MESSAGE` to the status line.
+- **Alert texts as HTML (r1, M3)**: `flattenAlertText` drops tags and reads
+  entities (Adelaide's `htmlToText`), read up to 20,000 characters.
+- **Attribution in a partial outage (r1, M4)**: the status line keeps the
+  "Źródło: …" credit while another device still publishes.
+- **Republication clock (r1, M6)**: `changedStates` uses the monotonic
+  clock; `test/realclock.test.js` measures the period of the real feed reads
+  on a running clock (×30) with two triggers.
 - **Freshness**: the TripUpdates are rebuilt every few seconds: a header
   older than 10 min (`DEAD_FEED_SECONDS`, 30 in Adelaide) or missing fails
   the read with a message; departures every 60 s by default, 30 s minimum
@@ -110,8 +153,9 @@
 
 ## Next
 
-- Mutants: `scripts/mutants.json` (72: the shared ones, Hamilton's route
-  table ones, and 16 on the Kraków additions), all killed on 2026-12-20.
+- Mutants: `scripts/mutants.json` (92: the shared ones, Hamilton's route
+  table ones, 16 on the Kraków additions and 20 for the review r1 fixes;
+  7 rewritten for the per-feed alerts), run again after the r1 fixes.
   Dropped as equivalent here: "TripUpdates read faster than the operator
   rebuilds them" (`rebuildMs` is the 30 s default itself; the floor is held
   by the config mutant "departures interval under 30 s accepted"), and the
@@ -120,6 +164,12 @@
 - Watch the first real ZTP alerts: their language, informed entities
   (route_id of the tram archive or short name?) and effects; adjust the
   "stops only" rule and the texts if needed.
+- Measure `TripUpdates_T.pb` one night (23:30-04:00 local) before the
+  release: a fresh header-only feed is "no departure" (tested), but a feed
+  no longer rebuilt at night would pass 10 min and fail instead (review r1,
+  not verified).
+- See a second version of the tram archive: whether the trip_ids are
+  renumbered, and whether the first trips stay out of it.
 - If ZTP adds the route_id to the tram feed, the route table becomes a
   fallback only.
 - Vehicle positions (`VehiclePositions_{A,M,T}.pb`) if a "where is my tram"

@@ -27,7 +27,18 @@ the notes of the version's GitHub Release.
 - The closest stops suggested from the house location; stop search by name
   (Polish letters optional) or code, in the stop list shipped with the image.
 - Attribution of the CC BY 4.0 data ("Źródło: ZTP w Krakowie -
-  www.ztp.krakow.pl") in the status line and the docs.
+  www.ztp.krakow.pl") in the status line and the docs, also while some
+  devices are in outage.
+- The first run of each tram, missing from the tram archive, takes the line
+  of the tram's other runs; a bus line newer than the integration shows its
+  number; a filtered stop whose next departures name no line says so
+  without blaming the trams.
+- Each alerts feed is judged on its own: a feed failing, stale or gone makes
+  only its own line (trams or buses) unknown.
+- An alert about single trips is a notice; alert texts written in HTML are
+  shown as plain text.
+- A feed taken off the server (404, 410) says so and is asked again ever
+  later; a feed that is not GTFS-Realtime says so in the status line.
 - Dashboard widgets, scene triggers and scene actions.
 - A pause per source after a 429, a 5xx or no answer (1 minute doubling up to
   6 hours, `Retry-After` kept), saved in `/data`; bounded response bodies; the

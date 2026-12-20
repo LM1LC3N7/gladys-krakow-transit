@@ -61,9 +61,13 @@ are grey: "~12 min" means "scheduled in 12 minutes".
 - **Tram line numbers**: the tram feed names the trip, not the line. The
   integration reads the tram timetable (a 5 MB file) when it starts, then
   every 6 hours at most (only when it changed), and keeps it in its data
-  folder. Before the first read, or for a trip of a brand new timetable, a
-  tram shows without its number; a stop filtered on tram lines then says the
-  lines are not known yet, rather than "no departure".
+  folder. The first run of each tram of the day is missing from that file:
+  it takes the line of the tram's other runs. A tram shows without its
+  number before the first read, for a trip of a timetable not read yet, or
+  for the first run of a tram that changes lines during the day (a few
+  trams); a stop filtered on lines then says the line of its next
+  departures is not known, rather than "no departure". A bus line newer than
+  the integration shows its number as the feed gives it.
 - **Directions and stop descriptions**: Transitous, a free community
   service, asked about once a day per stop (a restart of the integration
   asks again).
@@ -71,8 +75,8 @@ are grey: "~12 min" means "scheduled in 12 minutes".
   minutes by default (they are rebuilt every minute; 60 seconds is the
   shortest interval).
 
-When a server answers with an error, is overloaded (HTTP 429, 5xx) or does
-not answer, the integration leaves it alone for a minute, then 2, 4… up to 6
+When a server is overloaded (HTTP 429, 5xx), no longer publishes a feed
+(HTTP 404, 410) or does not answer, the integration leaves it alone for a minute, then 2, 4… up to 6
 hours, or longer if the server asks for it (`Retry-After`, capped at 6
 hours). This pause survives a restart of the integration. One failed read
 changes nothing on the devices; after 3 failed reads in a row (or 5
@@ -130,12 +134,15 @@ of the alert, as the city writes it (usually in Polish).
 Every active alert of the feed of the trams counts for the trams, every one
 of the bus feeds for the buses. No service, reduced service, major delays or
 a severe alert are a disruption; any other announcement is a notice. An
-alert about stops only (a closed or moved stop) is a notice, never a
-disruption. Accessibility alerts are left out. `Unknown`: one of the three
-alerts feeds is more than 15 minutes old (they are rebuilt every minute),
-dated more than 5 minutes in the future, or has not been read for a while;
-the message then says why, and after three such reads in a row the
-integration status says it too. No alert was published on the day the
+alert about stops or single trips only (a closed or moved stop, one
+cancelled run) is a notice, never a disruption. Accessibility alerts are
+left out. Alert texts written in HTML are shown as plain text. Each feed is
+judged on its own: `Unknown` for the trams when the tram feed, for the buses
+when one of the two bus feeds, could not be read, is more than 15 minutes
+old (they are rebuilt every minute) or is dated more than 5 minutes in the
+future; the message then says why. The other line is read as usual. When
+both lines fail, after three reads in a row the integration status says it
+too. No alert was published on the day the
 integration was written (2026-12-20): how Kraków words and classifies its
 alerts is not known yet.
 
@@ -158,16 +165,16 @@ alerts is not known yet.
 
 ## Troubleshooting
 
-| Message or symptom                                      | What to do                                                                                                      |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| "set the address of your house"                         | _Settings → Houses_: place the house on the map, then save the configuration of the integration again.          |
-| "Gladys did not share the location of your house"       | Reinstall the integration and accept the location access, or type stop codes.                                   |
-| Nothing in the Discover tab                             | Read the message of the configuration page: it says what is missing.                                            |
-| "Stop … is not in the Kraków GTFS stop list"            | Check the code with **Find a stop**. A brand new stop comes with the next version of the integration.           |
-| "Kraków GTFS did not answer well lately: next try in …" | Nothing to do: the integration tries again by itself at that time; the devices show 999 / `Unknown`.            |
-| "Kraków GTFS tram lines not known yet"                  | Nothing to do: the tram timetable is read again within the hour.                                                |
-| A stop stays at 999                                     | No departure coming (at night), or a line filter matching no line of the pole.                                  |
-| A tram without its number                               | The tram timetable has not been read yet (first minutes after a start, or the server did not answer): it comes. |
+| Message or symptom                                         | What to do                                                                                                                           |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| "set the address of your house"                            | _Settings → Houses_: place the house on the map, then save the configuration of the integration again.                               |
+| "Gladys did not share the location of your house"          | Reinstall the integration and accept the location access, or type stop codes.                                                        |
+| Nothing in the Discover tab                                | Read the message of the configuration page: it says what is missing.                                                                 |
+| "Stop … is not in the Kraków GTFS stop list"               | Check the code with **Find a stop**. A brand new stop comes with the next version of the integration.                                |
+| "Kraków GTFS did not answer well lately: next try in …"    | Nothing to do: the integration tries again by itself at that time; the devices show 999 / `Unknown`.                                 |
+| "Kraków GTFS does not say the line of the next departures" | A tram whose run is in no timetable (its first run, when it changes lines): it shows on the stop without a filter.                   |
+| A stop stays at 999                                        | No departure coming (at night), or a line filter matching no line of the pole.                                                       |
+| A tram without its number                                  | The tram timetable has not been read yet (first minutes after a start, or the server did not answer), or the run is in no timetable. |
 
 ## Privacy, data and licences
 
