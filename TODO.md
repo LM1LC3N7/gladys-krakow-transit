@@ -174,3 +174,7 @@
   fallback only.
 - Vehicle positions (`VehiclePositions_{A,M,T}.pb`) if a "where is my tram"
   feature is wanted.
+
+## Next patch
+
+Next patch: r2 minors N1-N3 (lasting Unknown line in status, test for today/previous table order, alert without entity); tram feed header at night measured 2026-12-20/21.
