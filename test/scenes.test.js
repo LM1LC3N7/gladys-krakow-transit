@@ -44,7 +44,13 @@ beforeEach(() => {
 afterEach(() => restoreFetch());
 
 const NOW = Date.UTC(2027, 0, 5, 11) / 1000;
-const bus = (passage, minutes) => ({ passage, route: 'R', minutes, time: NOW + minutes * 60 });
+const bus = (run, minutes) => ({
+  run,
+  passage: run,
+  route: 'R',
+  minutes,
+  time: NOW + minutes * 60,
+});
 
 /** The thresholds that fire, read after read. */
 const crossed = (...boards) => {

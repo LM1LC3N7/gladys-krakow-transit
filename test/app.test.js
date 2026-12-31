@@ -391,7 +391,7 @@ test('a changed configuration forgets the readings, not the buses already announ
   const read = (minutes) => {
     const time = Date.now() / 1000 + minutes * 60;
     return publishSceneEvents(scenes, blueprint, 'Stop', [
-      { passage: 'A', route: '1', minutes, time },
+      { run: 'A', passage: 'A', route: '1', minutes, time },
     ]);
   };
   await read(6);

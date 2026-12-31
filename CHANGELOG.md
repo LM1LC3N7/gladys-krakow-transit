@@ -21,6 +21,10 @@ the notes of the version's GitHub Release.
   An outage or a changed configuration does not announce the same bus again.
 - The same trigger: a bus missing from one refresh, just when it crosses the threshold, now fires at
   the next one.
+- The same trigger: the bus feed does not number the calls of a trip. Both passages of a loop are
+  announced, and a late bus is still one bus.
+- The same trigger: a bus missing from the board, then back on it just after its departure, is not
+  announced any more.
 
 ### Security
 

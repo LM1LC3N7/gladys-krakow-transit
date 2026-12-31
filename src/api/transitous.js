@@ -144,10 +144,13 @@ async function stopTimesAt(id, count, ids) {
       route,
       headsign: tidyHeadsign(entry.headsign, route),
       tripId: gtfsId(entry.tripId),
+      run: entry.tripId,
       // What the scenes follow. The trip alone is not enough: a quiet stop lists
       // the same one several days ahead, and a loop calls twice in one run.
       passage:
         entry.tripId && `${gtfsId(entry.tripId)}|${Number.isFinite(scheduled) ? scheduled : at}`,
+      // The quays of a station share its code: a run may call at several.
+      severalStops: ids.size > 1,
       time: Math.floor(at / 1000),
       realtime: entry.realTime === true,
       delaySeconds: Number.isFinite(scheduled) ? Math.round((at - scheduled) / 1000) : 0,
@@ -273,7 +276,9 @@ export async function scheduledDepartures(stop, { now = Date.now() } = {}) {
       route: departure.route,
       headsign: departure.headsign,
       tripId: departure.tripId,
+      run: departure.run,
       passage: departure.passage,
+      severalStops: departure.severalStops,
       time: departure.time,
       minutes: Math.max(0, Math.floor((departure.time - nowSeconds) / 60)),
       delaySeconds: departure.delaySeconds,

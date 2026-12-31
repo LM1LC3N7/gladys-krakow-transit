@@ -2,6 +2,12 @@
 
 ## Decisions
 
+- **"Departure approaching" (2026-12-31)**: `src/scenes/triggers.js` follows a
+  passage: one run, its calls less than 10 minutes apart when the code covers
+  several stops. The memory is lost at a restart. An event Gladys refuses is not
+  sent again. The bus feeds send no `stop_sequence` (2026-12-31; loops exist at
+  218-05): the feed says if a later call follows. No code covers two stops of
+  one feed.
 - **Version 0.1.0** set by hand in package.json, the lock, the manifest and
   `docker_image` (first release; the Release workflow takes over after). No
   test pins it (`test/release.test.js` only checks that the four agree). SDK
