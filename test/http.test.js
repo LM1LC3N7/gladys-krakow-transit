@@ -31,6 +31,7 @@ import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
 import { getTripUpdates, clearRealtimeCache, RealtimeApiError } from '../src/api/realtime.js';
 import { normalizeConfig } from '../src/config.js';
 import { NETWORK } from '../src/network.js';
+import { clearTransitousCache, describeStop, TRANSITOUS_API_URL } from '../src/api/transitous.js';
 
 const TRIPS = NETWORK.realtime.tripUpdatesUrl;
 const ALERTS = NETWORK.realtime.alertsUrl;
@@ -365,4 +366,170 @@ test('an oversized body is not a failure of the source: no pause', async () => {
   stubFetch({ '/TripUpdates_A.pb': new Uint8Array(32) });
   await assert.rejects(readBody(await request(TRIPS), 8), ResponseTooLargeError);
   assert.equal(pausedFor(TRIPS), 0);
+});
+
+// --- Requests in flight together ------------------------------------------------
+
+/** A `fetch` that answers when told: `waiting[i](answer)`, an Error rejects. */
+function heldFetch() {
+  const waiting = [];
+  globalThis.fetch = () =>
+    new Promise((resolve, reject) => {
+      waiting.push((answer) => (answer instanceof Error ? reject(answer) : resolve(answer)));
+    });
+  return waiting;
+}
+
+const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+const refused = (status, retryAfter) => () =>
+  new Response('', { status, headers: retryAfter ? { 'Retry-After': retryAfter } : {} });
+const cutBody = () =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2]));
+        controller.error(new Error('reset'));
+      },
+    }),
+  );
+
+/** Send `count` requests at once, answer them one after the other, read the bodies. */
+async function salvo(count, answer) {
+  const waiting = heldFetch();
+  const reads = Promise.allSettled(
+    Array.from({ length: count }, () => request(TRIPS).then(readBody)),
+  );
+  await nextTurn();
+  for (const settle of waiting) {
+    settle(answer());
+    // Each answer is dealt with before the next one comes.
+    await nextTurn();
+  }
+  await reads;
+  return waiting.length;
+}
+
+test('requests in flight together that fail together are one failure, and the pause still grows', async () => {
+  const failures = {
+    'a 503': refused(503),
+    'a 429': refused(429),
+    'no answer': () => new TypeError('fetch failed'),
+    'a body cut': cutBody,
+  };
+  for (const [what, answer] of Object.entries(failures)) {
+    for (const count of [1, 5, 10]) {
+      clearPauses();
+      // A source really down: every round of requests doubles the pause, once.
+      for (const minutes of [1, 2, 4, 8]) {
+        assert.equal(await salvo(count, answer), count);
+        assert.equal(pausedFor(TRIPS), minutes * 60_000, `${what}, ${count} at once`);
+        clock.advance(pausedFor(TRIPS));
+      }
+    }
+  }
+});
+
+test('a pause asked for is neither lifted nor shortened by the requests already on their way', async () => {
+  for (const late of [
+    () => new Response('ok'),
+    refused(503),
+    refused(429, '10'),
+    () => new TypeError('fetch failed'),
+    cutBody,
+  ]) {
+    clearPauses();
+    const waiting = heldFetch();
+    const first = request(TRIPS);
+    const second = Promise.allSettled([request(TRIPS).then(readBody)]);
+    await nextTurn();
+    waiting[0](refused(429, '3600')());
+    await first;
+    clock.advance(1_000);
+    waiting[1](late());
+    await second;
+    assert.equal(pausedFor(TRIPS), 3_599_000);
+    // An answer to a request sent after the pause lifts it.
+    clock.advance(3_599_000);
+    stubAnswer(() => new Response('ok'));
+    await request(TRIPS).then(readBody);
+    assert.equal(pausedFor(TRIPS), 0);
+    stubAnswer(refused(503));
+    await request(TRIPS);
+    assert.equal(pausedFor(TRIPS), PAUSE_MIN_MS, 'counted again from one');
+  }
+});
+
+/** A `fetch` giving one kind of answer (the pauses are kept, unlike `stubFetch`). */
+function stubAnswer(answer) {
+  globalThis.fetch = async () => answer();
+}
+
+test('a good answer already on its way puts the count back to one, not the pause', async () => {
+  stubAnswer(refused(503));
+  for (const minutes of [1, 2]) {
+    await request(TRIPS);
+    assert.equal(pausedFor(TRIPS), minutes * 60_000);
+    clock.advance(minutes * 60_000);
+  }
+  const waiting = heldFetch();
+  const both = [request(TRIPS), request(TRIPS)];
+  await nextTurn();
+  waiting[0](refused(503)());
+  await both[0];
+  assert.equal(pausedFor(TRIPS), 4 * 60_000, 'the third failure in a row');
+  waiting[1](new Response('ok'));
+  await both[1];
+  assert.equal(pausedFor(TRIPS), 4 * 60_000);
+  clock.advance(4 * 60_000);
+  stubAnswer(refused(503));
+  await request(TRIPS);
+  assert.equal(pausedFor(TRIPS), 2 * 60_000, 'the second, not the fourth');
+});
+
+test('a pause of the previous run is lifted by an answer, its count goes on after a failure', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'pauses-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  setDataDir(dir);
+  const saved = { [TRIPS]: { until: clock.wall + 60_000, failures: 2 } };
+  for (const [answer, left] of [
+    [() => new Response('ok'), 0],
+    [refused(503), 4 * 60_000],
+  ]) {
+    await resetPauseStore();
+    await writeFile(join(dir, 'pauses.json'), JSON.stringify({ version: 1, pauses: saved }));
+    await loadPauses();
+    assert.equal(pausedFor(TRIPS), 60_000);
+    clock.advance(60_000);
+    stubAnswer(answer);
+    await request(TRIPS);
+    assert.equal(pausedFor(TRIPS), left);
+    saved[TRIPS].until = clock.wall + 60_000;
+  }
+});
+
+test('a configuration saved several times during an outage is one failure, not one per save', async () => {
+  const config = normalizeConfig({ stops: '760-09' });
+  const waiting = heldFetch();
+  const reads = [];
+  // Each save forgets the read in progress, and the stops are read again.
+  for (let save = 0; save < 4; save += 1) {
+    clearRealtimeCache();
+    reads.push(getTripUpdates(config).catch((err) => err));
+    await nextTurn();
+  }
+  assert.equal(waiting.length, 4);
+  for (const settle of waiting) settle(new TypeError('fetch failed'));
+  for (const err of await Promise.all(reads)) assert.ok(err instanceof RealtimeApiError);
+  assert.equal(pausedFor(TRIPS), PAUSE_MIN_MS);
+});
+
+test('a stop of two feeds: its requests failing together are one failure', async () => {
+  clearTransitousCache();
+  const waiting = heldFetch();
+  const read = describeStop('101-05');
+  await nextTurn();
+  assert.equal(waiting.length, 2);
+  for (const settle of waiting) settle(refused(503)());
+  assert.equal(await read, null);
+  assert.equal(pausedFor(`${TRANSITOUS_API_URL}/v5/stoptimes`), PAUSE_MIN_MS);
 });

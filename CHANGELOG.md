@@ -10,6 +10,18 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+### Fixed
+
+- Requests that fail together count as one failure (configuration saves during an outage):
+  each one doubled the pause of the source, up to 6 hours without data after a
+  short outage. A good answer already on its way does not lift the pause any
+  more; it puts the count of failures back to one.
+
+### Security
+
+- `ws` 8.23.4 in the lock (GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525);
+  the development tools updated there too (`npm audit`: 0).
+
 ## [0.1.1] - 2026-12-20
 
 ### Added

@@ -32,7 +32,7 @@
   {
     "name": "a success does not lift the pause",
     "file": "src/api/http.js",
-    "from": "    recordSuccess(key);\n",
+    "from": "    recordSuccess(key, sentAt);\n",
     "to": "\n"
   },
   {
@@ -68,8 +68,8 @@
   {
     "name": "restored pause on the wall clock",
     "file": "src/api/http.js",
-    "from": "pauses.set(key, { until: monoNow + left, failures })",
-    "to": "pauses.set(key, { until: left, failures })"
+    "from": "pauses.set(key, { until: monoNow + left, failures, order: 0 })",
+    "to": "pauses.set(key, { until: left, failures, order: 0 })"
   },
   {
     "name": "a pause decided on the wall clock",
@@ -550,5 +550,53 @@
     "file": "src/devices/stateCache.js",
     "from": "now = performance.now()",
     "to": "now = Date.now()"
+  },
+  {
+    "name": "requests failing together counted one by one",
+    "file": "src/api/http.js",
+    "from": "(last?.order > sentAt ? 0 : 1)",
+    "to": "1"
+  },
+  {
+    "name": "no failure ever adds to the count",
+    "file": "src/api/http.js",
+    "from": "(last?.order > sentAt ? 0 : 1)",
+    "to": "(last ? 0 : 1)"
+  },
+  {
+    "name": "a late failure shortens the pause asked for",
+    "file": "src/api/http.js",
+    "from": "Math.max(last?.until ?? 0, clock.monotonic() + ms)",
+    "to": "clock.monotonic() + ms"
+  },
+  {
+    "name": "a late good answer lifts the pause",
+    "file": "src/api/http.js",
+    "from": "if (pause.order < sentAt) pauses.delete(key);",
+    "to": "if (true) pauses.delete(key);"
+  },
+  {
+    "name": "a late good answer leaves the count",
+    "file": "src/api/http.js",
+    "from": "else if (pause.failures > 1) pause.failures = 1;",
+    "to": "else if (false) pause.failures = 1;"
+  },
+  {
+    "name": "a pause of the previous run is never lifted",
+    "file": "src/api/http.js",
+    "from": "left, failures, order: 0 }",
+    "to": "left, failures, order: Infinity }"
+  },
+  {
+    "name": "bodies cut together counted one by one",
+    "file": "src/api/http.js",
+    "from": "failuresInARow(bodyFailures.get(key), sentAt)",
+    "to": "(bodyFailures.get(key)?.failures ?? 0) + 1"
+  },
+  {
+    "name": "the bodies cut in a row are not counted",
+    "file": "src/api/http.js",
+    "from": "{ atLeast: failures }",
+    "to": "{}"
   }
 ]
