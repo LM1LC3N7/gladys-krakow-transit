@@ -680,8 +680,8 @@
   {
     "name": "a departure listed by two ids of the stop shows twice",
     "file": "src/api/transitous.js",
-    "from": "return eachOnce(lists.flat())",
-    "to": "return lists.flat()"
+    "from": "eachOnce(lists.flatMap((list) => list ?? []))",
+    "to": "lists.flatMap((list) => list ?? [])"
   },
   {
     "name": "two runs at the same minute are one departure",
@@ -706,5 +706,125 @@
     "file": "src/api/transitous.js",
     "from": "if (run && seen.has(key)) return false;",
     "to": "if (seen.has(key)) return false;"
+  },
+  {
+    "name": "an unknown id puts the whole stop in error",
+    "file": "src/api/transitous.js",
+    "from": "if (err.status !== 404) throw err;",
+    "to": "throw err;"
+  },
+  {
+    "name": "an outage is an unknown id",
+    "file": "src/api/transitous.js",
+    "from": "if (err.status !== 404) throw err;",
+    "to": ""
+  },
+  {
+    "name": "the HTTP status is not kept",
+    "file": "src/api/transitous.js",
+    "from": "    this.status = status;\n",
+    "to": ""
+  },
+  {
+    "name": "an unknown id is asked at every read",
+    "file": "src/api/transitous.js",
+    "from": "    unknownIds.set(id, mono);\n",
+    "to": ""
+  },
+  {
+    "name": "an unknown id is never asked again",
+    "file": "src/api/transitous.js",
+    "from": "if (age >= 0 && age < UNKNOWN_ID_MS) return null;",
+    "to": "if (age >= 0) return null;"
+  },
+  {
+    "name": "the descriptions ask on another clock",
+    "file": "src/api/transitous.js",
+    "from": "{ count: 20, mono }",
+    "to": "{ count: 20 }"
+  },
+  {
+    "name": "no id known: an empty board",
+    "file": "src/api/transitous.js",
+    "from": "if (unknown.size === lists.length) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "no message for a stop Transitous does not know",
+    "file": "src/api/transitous.js",
+    "from": "      userMessage: UNKNOWN_AT_TRANSITOUS,\n",
+    "to": ""
+  },
+  {
+    "name": "a list that may miss departures reads complete",
+    "file": "src/api/transitous.js",
+    "from": "? PARTIAL_BOARD : null;",
+    "to": "? null : null;"
+  },
+  {
+    "name": "nothing at the known ids reads as no departure",
+    "file": "src/api/transitous.js",
+    "from": "if (incomplete && departures.length === 0) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "nothing on the filtered routes reads as no departure",
+    "file": "src/api/transitous.js",
+    "from": "if (departures.length === 0 && board.incomplete) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "incomplete lost by the board",
+    "file": "src/api/transitous.js",
+    "from": "incomplete: board.incomplete }",
+    "to": "incomplete: null }"
+  },
+  {
+    "name": "the summary hides that the list is incomplete",
+    "file": "src/devices/stop.js",
+    "from": "return incomplete ? `${board} (${LABELS[language].incomplete})` : board;",
+    "to": "return board;"
+  },
+  {
+    "name": "the device does not pass incomplete on",
+    "file": "src/devices/stop.js",
+    "from": "            incomplete,\n          ),",
+    "to": "          ),"
+  },
+  {
+    "name": "the scenes get the board, not the departures",
+    "file": "src/devices/index.js",
+    "from": "blueprint.type === STOP_TYPE ? reading.departures : reading",
+    "to": "reading"
+  },
+  {
+    "name": "an unknown answer is no departure for the scene",
+    "file": "src/scenes/actions.js",
+    "from": "if (departures.length === 0 && board.incomplete) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "the scene summary hides incomplete",
+    "file": "src/scenes/actions.js",
+    "from": "        board.incomplete,\n",
+    "to": ""
+  },
+  {
+    "name": "the card hides that the list is incomplete",
+    "file": "src/widgets/index.js",
+    "from": "  if (incomplete) {",
+    "to": "  if (false) {"
+  },
+  {
+    "name": "the card hides why the stop is unknown",
+    "file": "src/widgets/index.js",
+    "from": " || err instanceof TransitousError",
+    "to": ""
+  },
+  {
+    "name": "a missing id is not seen",
+    "file": "src/api/transitous.js",
+    "from": "unknown.size > 0 ?",
+    "to": "false ?"
   }
 ]

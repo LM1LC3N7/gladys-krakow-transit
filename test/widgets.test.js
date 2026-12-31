@@ -125,9 +125,12 @@ test('truncate', () => {
 
 test('a scheduled board is grey, marked "~", and asks for no key', () => {
   const now = Math.floor(Date.now() / 1000);
-  const content = departuresContent('Arrêt', [
-    { route: '130', headsign: 'Downtown', minutes: 5, time: now + 300, realtime: false },
-  ]);
+  const content = departuresContent('Arrêt', {
+    departures: [
+      { route: '130', headsign: 'Downtown', minutes: 5, time: now + 300, realtime: false },
+    ],
+    incomplete: null,
+  });
   assertValid(content);
   const board = content.components.find((component) => component.type === 'status');
   assert.equal(board.items[0].color, 'neutral');
@@ -136,7 +139,7 @@ test('a scheduled board is grey, marked "~", and asks for no key', () => {
 });
 
 test('an empty board says so', () => {
-  const content = departuresContent('Arrêt', []);
+  const content = departuresContent('Arrêt', { departures: [], incomplete: null });
   assertValid(content);
   assert.match(content.components[1].text.fr, /Aucun passage/);
 });

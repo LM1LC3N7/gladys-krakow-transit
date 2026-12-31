@@ -40,18 +40,24 @@ const RAW_SCENE_ACTIONS = {
     } catch (err) {
       rethrowReadable(err);
     }
-    const all = await blueprint.read(config);
-    recordReading(blueprint.key, all);
+    const board = await blueprint.read(config);
+    recordReading(blueprint.key, board);
     const route = normalizeRoute(fields.route);
     const departures = route
-      ? all.filter((departure) => normalizeRoute(departure.route) === route)
-      : all;
+      ? board.departures.filter((departure) => normalizeRoute(departure.route) === route)
+      : board.departures;
+    // Nothing on a list that may miss departures: it is not known.
+    if (departures.length === 0 && board.incomplete) throw new Error(board.incomplete.en);
     const [next, following] = departures;
     return {
       route: next?.route ?? '',
       minutes: next?.minutes ?? null,
       following_minutes: following?.minutes ?? null,
-      summary: formatSummary(departures.slice(0, config.max_departures), config.language),
+      summary: formatSummary(
+        departures.slice(0, config.max_departures),
+        config.language,
+        board.incomplete,
+      ),
       count: departures.length,
     };
   },

@@ -185,7 +185,8 @@ export async function pollDevice(gladys, device, config) {
     gladys,
     blueprint,
     deviceName(gladys, blueprint, config),
-    reading,
+    // The triggers follow the departures of a stop, complete list or not.
+    blueprint.type === STOP_TYPE ? reading.departures : reading,
     config.language,
   );
 }

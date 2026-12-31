@@ -210,7 +210,7 @@ test('the timetable: the same trip on several days, or twice in one run', async 
       stubFetch({
         '/v5/stoptimes': () => ((asked += 1) === 1 ? payload : { stopTimes: [] }),
       });
-      const departures = await scheduledDepartures({ id: '760-09', routes: [] }, { now });
+      const { departures } = await scheduledDepartures({ id: '760-09', routes: [] }, { now });
       fired.push(...departureCrossings(passages, departures, now / 1000));
     }
     restoreFetch();

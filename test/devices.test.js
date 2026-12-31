@@ -240,7 +240,7 @@ test('a bus pole reads the real time, its filter on the route', async () => {
   const platform = normalizeConfig({ stops: '461-01@139', watch_lines: false });
   const [blueprint] = buildBlueprints(gladys, platform);
   assert.equal(blueprint.pollIntervalMs(platform), 60_000);
-  const board = await blueprint.read(platform);
+  const { departures: board } = await blueprint.read(platform);
   // The 304 calls at the same pole: the filter keeps the 139 only.
   assert.deepEqual(
     board.map((departure) => [departure.route, departure.realtime]),
@@ -314,7 +314,7 @@ test('the real time needs no key, is read every minute, and cannot be turned off
   assert.equal(stop.poll_frequency, 60_000);
   const [blueprint] = buildBlueprints(gladys, off);
   assert.equal(blueprint.pollIntervalMs(off), 60_000);
-  const board = await blueprint.read(off);
+  const { departures: board } = await blueprint.read(off);
   assert.equal(board[0].route, '130');
   assert.equal(board[0].realtime, true);
   // Transitous is not asked for the board.

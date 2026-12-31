@@ -36,7 +36,7 @@ const realTime = (now, calls) =>
   );
 
 /** The board of the timetable. */
-const timetable = (now, calls) => {
+const timetable = async (now, calls) => {
   const payload = stopTimesPayload(
     now * 1000,
     calls.map(([stopId, minutes]) => ({ stopId, minutes })),
@@ -48,7 +48,7 @@ const timetable = (now, calls) => {
   // A stop known under several ids: the first one answers.
   let asked = 0;
   stubFetch({ '/v5/stoptimes': () => ((asked += 1) === 1 ? payload : { stopTimes: [] }) });
-  return scheduledDepartures(STOP, { now: now * 1000 });
+  return (await scheduledDepartures(STOP, { now: now * 1000 })).departures;
 };
 
 /** The thresholds fired by one run read every minute; `calls`: [stop_id, minute due, rank]. */

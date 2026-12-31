@@ -74,7 +74,7 @@ test('the departures: route labels from the table, other bays and termini droppe
       },
     ]),
   });
-  const departures = await stopTimes('760-09');
+  const { departures } = await stopTimes('760-09');
   assert.deepEqual(
     departures.map(({ route, headsign, delaySeconds, realtime }) => [
       route,
@@ -122,7 +122,7 @@ test('a departure listed by two ids of the stop is one departure', async () => {
   let asked = 0;
   // Both ids answer the same list; the estimate moved between the two requests.
   stubFetch({ '/v5/stoptimes': () => list((asked += 1) - 1) });
-  const departures = await stopTimes('103-05');
+  const { departures } = await stopTimes('103-05');
   assert.equal(asked, 2);
   assert.deepEqual(
     departures.map(({ tripId, time }) => [tripId, Math.round((time - NOW / 1000) / 60)]),
@@ -172,7 +172,10 @@ test('scheduled departures have the shape of the real-time board', async () => {
       { minutes: 2 },
     ]),
   });
-  const board = await scheduledDepartures({ id: '760-09', routes: [] }, { now: NOW });
+  const { departures: board } = await scheduledDepartures(
+    { id: '760-09', routes: [] },
+    { now: NOW },
+  );
   assert.deepEqual(
     board.map(({ route, minutes, realtime, headsign }) => [route, minutes, realtime, headsign]),
     [
@@ -180,7 +183,10 @@ test('scheduled departures have the shape of the real-time board', async () => {
       ['304', 4, false, 'Downtown | Macewan'],
     ],
   );
-  const filtered = await scheduledDepartures({ id: '760-09', routes: ['304'] }, { now: NOW });
+  const { departures: filtered } = await scheduledDepartures(
+    { id: '760-09', routes: ['304'] },
+    { now: NOW },
+  );
   assert.deepEqual(
     filtered.map((departure) => departure.route),
     ['304'],

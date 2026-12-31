@@ -29,11 +29,39 @@ export const TRANSITOUS_API_URL = 'https://api.transitous.org/api';
 // schedule, a few times a year: a day is plenty.
 const DESCRIPTION_MAX_AGE_MS = 24 * 60 * 60_000;
 
+/** How long an id Transitous does not know (404) is not asked again. */
+export const UNKNOWN_ID_MS = 6 * 60 * 60_000;
+
+/** The end of a board when Transitous does not know every stop_id of the code. */
+export const PARTIAL_BOARD = {
+  en: 'Incomplete list: Transitous does not know every platform.',
+  fr: 'Liste incomplète : Transitous ne connaît pas tous les quais.',
+};
+
+/** No stop_id is known: the stop is closed, or numbered anew since this release. */
+const UNKNOWN_AT_TRANSITOUS = {
+  en: 'Transitous does not know this stop: it is closed, or it has a new number that an update of the integration will bring.',
+  fr: 'Transitous ne connaît pas cet arrêt : il est supprimé, ou il a un nouveau numéro qu’une mise à jour de l’intégration apportera.',
+};
+
+/** The other platforms have nothing: whether a vehicle comes is unknown. */
+const NOTHING_KNOWN = {
+  en: 'Transitous does not know every platform of this stop, and has no departure at the others: the next ones are unknown.',
+  fr: 'Transitous ne connaît pas tous les quais de cet arrêt, et n’a aucun passage aux autres : les prochains sont inconnus.',
+};
+
 /** Error of the Transitous API. */
 export class TransitousError extends Error {
-  constructor(message) {
+  /**
+   * @param {string} message
+   * @param {{ userMessage?: { en: string, fr: string }, status?: number }} [options]
+   *   `userMessage`: what the user is told; `status`: the HTTP status
+   */
+  constructor(message, { userMessage, status } = {}) {
     super(message);
     this.name = 'TransitousError';
+    this.status = status;
+    if (userMessage) this.userMessage = userMessage;
   }
 }
 
@@ -43,7 +71,9 @@ async function getJson(path) {
   });
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
-    throw new TransitousError(`Transitous ${path.split('?')[0]} answered HTTP ${response.status}`);
+    throw new TransitousError(`Transitous ${path.split('?')[0]} answered HTTP ${response.status}`, {
+      status: response.status,
+    });
   }
   return readBodyJson(response);
 }
@@ -177,24 +207,67 @@ function eachOnce(departures) {
   });
 }
 
+/** @type {Map<string, number>} the ids answered 404, and when (monotonic clock) */
+const unknownIds = new Map();
+
+/**
+ * The departures at one id, `null` when Transitous does not know it. Such an id is
+ * not asked again for a while: the timetable it came from is gone.
+ * @param {string} id
+ * @param {number} count
+ * @param {Set<string>} ids
+ * @param {number} mono
+ */
+async function readKnownId(id, count, ids, mono) {
+  const age = mono - unknownIds.get(id);
+  if (age >= 0 && age < UNKNOWN_ID_MS) return null;
+  try {
+    return await stopTimesAt(id, count, ids);
+  } catch (err) {
+    if (err.status !== 404) throw err;
+    unknownIds.set(id, mono);
+    return null;
+  }
+}
+
 /**
  * The next departures of a stop code, from Transitous: the timetable, and the
- * operator's real time where Transitous has it (`realtime: true`).
+ * operator's real time where Transitous has it (`realtime: true`). An id that
+ * Transitous does not know does not hide the others; any other failure is one of
+ * the whole stop, read again soon.
  *
  * @param {string} code the stop code of the sign
- * @param {{ count?: number }} [options]
- * @returns {Promise<{ route: string, headsign: string, tripId: string, passage: string,
- *   time: number, realtime: boolean, delaySeconds: number }[]>}
+ * @param {{ count?: number, mono?: number }} [options] `mono`: monotonic time
+ * @returns {Promise<{ departures: { route: string, headsign: string, tripId: string,
+ *   passage: string, time: number, realtime: boolean, delaySeconds: number }[],
+ *   incomplete: { en: string, fr: string } | null }>} `incomplete`: why the list
+ *   may miss departures
  */
-export async function stopTimes(code, { count = 10 } = {}) {
+export async function stopTimes(code, { count = 10, mono = performance.now() } = {}) {
   const stop = stopByCode(code);
   if (!stop) {
     throw new TransitousError(`Stop ${code} is not in the stop table`);
   }
   const ids = new Set(stop.ids);
-  const lists = await Promise.all(stop.query.map((id) => stopTimesAt(id, count, ids)));
-  return eachOnce(lists.flat()).sort((a, b) => a.time - b.time);
+  const lists = await Promise.all(stop.query.map((id) => readKnownId(id, count, ids, mono)));
+  const unknown = new Set(stop.query.filter((_, index) => lists[index] === null));
+  if (unknown.size === lists.length) {
+    throw new TransitousError(`Transitous does not know stop ${code}`, {
+      status: 404,
+      userMessage: UNKNOWN_AT_TRANSITOUS,
+    });
+  }
+  const departures = eachOnce(lists.flatMap((list) => list ?? [])).sort((a, b) => a.time - b.time);
+  const incomplete = unknown.size > 0 ? PARTIAL_BOARD : null;
+  if (incomplete && departures.length === 0) throw nothingKnown(code);
+  return { departures, incomplete };
 }
+
+/** Nothing on an incomplete list: "no departure" is not known. */
+const nothingKnown = (code) =>
+  new TransitousError(`No departure of stop ${code} at the platforms Transitous knows`, {
+    userMessage: NOTHING_KNOWN,
+  });
 
 /** The longest headsign read; the rest is cut. */
 const MAX_HEADSIGN = 200;
@@ -202,8 +275,9 @@ const MAX_HEADSIGN = 200;
 /** @type {Map<string, { at: number, value: object }>} per stop; `at` on the monotonic clock. */
 const descriptions = new Map();
 
-/** Forget every stop description (tests). */
+/** Forget every stop description and unknown id (tests). */
 export function clearTransitousCache() {
+  unknownIds.clear();
   descriptions.clear();
 }
 
@@ -231,7 +305,7 @@ export async function describeStop(code, { mono = performance.now() } = {}) {
   if (!stop) return null;
   try {
     // Twenty departures cover every route of all but the busiest stops.
-    const departures = await stopTimes(code, { count: 20 });
+    const { departures } = await stopTimes(code, { count: 20, mono });
     // A route may call in both directions at a terminus or on a loop: keep
     // every direction, in order of appearance.
     const byRoute = new Map();
@@ -279,12 +353,13 @@ export function formatRoutes(description) {
  * so the devices, widgets and scenes do not care where the board came from.
  *
  * @param {{ id: string, routes: string[] }} stop
- * @param {{ now?: number }} [options]
+ * @param {{ now?: number, mono?: number }} [options] `mono`: monotonic time
+ * @returns {Promise<{ departures: object[], incomplete: { en: string, fr: string } | null }>}
  */
-export async function scheduledDepartures(stop, { now = Date.now() } = {}) {
+export async function scheduledDepartures(stop, { now = Date.now(), mono } = {}) {
   const nowSeconds = Math.floor(now / 1000);
-  const departures = await stopTimes(stop.id, { count: 10 });
-  return departures
+  const board = await stopTimes(stop.id, { count: 10, mono });
+  const departures = board.departures
     .filter((departure) => departure.time >= nowSeconds - 30)
     .filter(
       (departure) =>
@@ -302,4 +377,6 @@ export async function scheduledDepartures(stop, { now = Date.now() } = {}) {
       delaySeconds: departure.delaySeconds,
       realtime: departure.realtime,
     }));
+  if (departures.length === 0 && board.incomplete) throw nothingKnown(stop.id);
+  return { departures, incomplete: board.incomplete };
 }

@@ -19,6 +19,10 @@ the notes of the version's GitHub Release.
 - Timetable board (Transitous): a pole with several ids listed each departure two or three times; each
   is listed once. This board only stands in for a stop the real-time feed leaves out: none
   today.
+- Lines and directions of a stop (Transitous): when one of the ids of a stop is not known there any more,
+  the others are read; one missing id made the whole reading fail. An id Transitous does not know is
+  asked again after 6 hours only. The timetable board says when its list may be incomplete, and when
+  Transitous does not know the stop at all.
 - "Departure approaching" trigger: it fires once per departure and threshold. It could start a scene several
   times for one bus when the estimate went back and forth around the threshold (6, 5, 6, 5 minutes).
   An outage or a changed configuration does not announce the same bus again.
