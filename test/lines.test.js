@@ -338,3 +338,24 @@ test('the message of a line is bounded, cut at a word', () => {
   assert.equal(boundMessage('x'.repeat(MAX_MESSAGE)), 'x'.repeat(MAX_MESSAGE));
   assert.equal(boundMessage('x'.repeat(MAX_MESSAGE + 1)).length, MAX_MESSAGE);
 });
+
+test('a line whose feed stays old keeps the message it started with', async () => {
+  const lineAt = async (minutes, headers) => {
+    const nowSeconds = NOW + minutes * 60;
+    restoreFetch();
+    stubFetch(alertsRoutes([], nowSeconds, headers));
+    const { lines } = await fetchLineStatus(normalizeConfig(), { now: nowSeconds * 1000 });
+    return lines.find((line) => line.id === 'tram');
+  };
+  // The trams' feed alone stops being rebuilt: the minutes would move at each read.
+  for (const minutes of [20, 25, 30, 35, 40]) {
+    const tram = await lineAt(minutes, { T: NOW });
+    assert.equal(tram.status, LINE_STATUS.UNKNOWN);
+    assert.match(tram.message, /not been updated for 20 min/);
+  }
+  assert.deepEqual((await lineAt(45, {})).message, '');
+  assert.match((await lineAt(65, { T: NOW + 45 * 60 })).message, /for 20 min/);
+  assert.match((await lineAt(66, { T: NOW })).message, /for 20 min/);
+  // Dated in the future: another cause.
+  assert.match((await lineAt(70, { T: NOW + 100 * 60 })).message, /30 min in the future/);
+});

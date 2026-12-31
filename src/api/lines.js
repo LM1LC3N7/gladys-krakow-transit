@@ -212,9 +212,17 @@ export const UNTRUSTED_HEADER_READS = 3;
 /** Untrusted headers in a row, per group. @type {Map<string, number>} */
 const untrustedHeaderReads = new Map();
 
-/** Forget the untrusted headers counted (configuration change, tests). */
+/**
+ * Why each unknown line is, as first said for that feed and that kind of failure: the
+ * later messages count the minutes, and would change at every read.
+ * @type {Map<string, { why: string, cause: { en: string, fr: string } }>}
+ */
+const unknownCauses = new Map();
+
+/** Forget the untrusted headers counted and the causes (configuration change, tests). */
 export function clearLineStatusMemory() {
   untrustedHeaderReads.clear();
+  unknownCauses.clear();
 }
 
 /**
@@ -246,7 +254,7 @@ const FEED_FAILED_MESSAGE = {
  * @param {string} group
  * @param {number} timestamp
  * @param {number} nowSeconds
- * @returns {null | { message: { en: string, fr: string } } | { error: Error }}
+ * @returns {null | { kind: string, message: { en: string, fr: string } } | { kind: string, error: Error }}
  */
 function judgeHeader(group, timestamp, nowSeconds) {
   const staleSeconds = NETWORK.realtime.alertsStaleSeconds ?? STALE_FEED_SECONDS;
@@ -270,13 +278,14 @@ function judgeHeader(group, timestamp, nowSeconds) {
   untrustedHeaderReads.set(group, reads);
   if (reads >= UNTRUSTED_HEADER_READS) {
     return {
+      kind: cause.kind,
       error: new RealtimeApiError(
         `${NETWORK.operator} alerts ${group} header ${cause.kind} by ${minutes} min`,
         { userMessage: message },
       ),
     };
   }
-  return { message };
+  return { kind: cause.kind, message };
 }
 
 /**
@@ -312,7 +321,7 @@ export async function fetchLineStatus(config, { now = Date.now() } = {}) {
   const wanted = new Set(LINES.flatMap((line) => line.groups));
   const groups = NETWORK.realtime.groups.filter((group) => wanted.has(group.id));
   // One after the other (the server is the same).
-  /** @type {Map<string, { feed?: object, message?: { en: string, fr: string }, error?: Error }>} */
+  /** @type {Map<string, { feed?: object, kind?: string, message?: { en: string, fr: string }, error?: Error }>} */
   const reads = new Map();
   for (const group of groups) {
     try {
@@ -321,7 +330,7 @@ export async function fetchLineStatus(config, { now = Date.now() } = {}) {
       reads.set(group.id, judgeHeader(group.id, feed.timestamp, nowSeconds) ?? { feed });
     } catch (err) {
       logger.warn(`Alerts ${group.id} not read: ${err.message}`);
-      reads.set(group.id, { error: withUnreadableMessage(err) });
+      reads.set(group.id, { kind: 'failed', error: withUnreadableMessage(err) });
     }
   }
   const lineOf = (line) => line.groups.map((group) => reads.get(group));
@@ -345,11 +354,24 @@ export async function fetchLineStatus(config, { now = Date.now() } = {}) {
   const status = {
     timestamp: parsed.timestamp,
     lines: parsed.lines.map((line, index) => {
-      const own = lineOf(LINES[index]);
-      const cause = failed[index]
-        ? (failed[index].userMessage ?? FEED_FAILED_MESSAGE)
-        : own.find((read) => read.message)?.message;
-      return cause ? { ...line, status: LINE_STATUS.UNKNOWN, message: text(cause) } : line;
+      const { groups: own } = LINES[index];
+      const group =
+        own.find((id) => reads.get(id).error) ?? own.find((id) => reads.get(id).message);
+      if (!group) {
+        unknownCauses.delete(line.id);
+        return line;
+      }
+      const { kind, error, message } = reads.get(group);
+      const why = `${group} ${kind}`;
+      if (unknownCauses.get(line.id)?.why !== why) {
+        const cause = message ?? error.userMessage ?? FEED_FAILED_MESSAGE;
+        unknownCauses.set(line.id, { why, cause });
+      }
+      return {
+        ...line,
+        status: LINE_STATUS.UNKNOWN,
+        message: text(unknownCauses.get(line.id).cause),
+      };
     }),
   };
   logger.debug(`Lines: ${status.lines.map((line) => `${line.id}=${line.status}`).join(', ')}`);

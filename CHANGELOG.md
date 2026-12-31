@@ -10,6 +10,11 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+### Fixed
+
+- During a failure, the message of the trams and of the buses keeps the cause the failure started with. It
+  changed at every read, with its number of minutes.
+
 ## [0.1.4] - 2026-12-31
 
 ### Fixed

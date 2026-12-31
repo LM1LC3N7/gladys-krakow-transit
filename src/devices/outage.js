@@ -32,7 +32,8 @@ export const LONG_FAILURE_MS = 5 * 60_000;
 
 /**
  * @type {Map<string, { failures: number, since: number, inOutage: boolean,
- *   userMessage?: { en: string, fr: string } }>} per blueprint key
+ *   userMessage?: { en: string, fr: string },
+ *   cause?: { en: string, fr: string } }>} per blueprint key
  */
 const failing = new Map();
 
@@ -63,8 +64,11 @@ function notify() {
  * @param {string} key the blueprint key
  * @param {{ userMessage?: { en: string, fr: string } }} [err]
  * @param {number} [now] monotonic clock, for tests
- * @returns {{ entered: boolean, inOutage: boolean, long: boolean }} `entered`: this
- *   failure started the outage; `long`: the reads have failed for LONG_FAILURE_MS
+ * @returns {{ entered: boolean, inOutage: boolean, long: boolean,
+ *   cause: { userMessage?: { en: string, fr: string } } }}
+ *   `entered`: this failure started the outage; `long`: the reads have failed for
+ *   LONG_FAILURE_MS; `cause`: the first explanation given in the outage, what the
+ *   devices say of it until it ends
  */
 export function recordReadFailure(key, err, now = performance.now()) {
   const entry = failing.get(key) ?? { failures: 0, since: now, inOutage: false };
@@ -79,7 +83,14 @@ export function recordReadFailure(key, err, now = performance.now()) {
     entry.inOutage = true;
     notify();
   }
-  return { entered, inOutage: entry.inOutage, long: entry.inOutage && lasted >= LONG_FAILURE_MS };
+  // The later ones count the minutes: they would change at every read.
+  if (entry.inOutage) entry.cause ??= entry.userMessage;
+  return {
+    entered,
+    inOutage: entry.inOutage,
+    long: entry.inOutage && lasted >= LONG_FAILURE_MS,
+    cause: { userMessage: entry.cause },
+  };
 }
 
 /**
