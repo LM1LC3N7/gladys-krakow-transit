@@ -191,3 +191,5 @@
 Next patch: r2 minors N1-N3 (lasting Unknown line in status, test for today/previous table order, alert without entity); tram feed header at night measured 2026-12-20/21.
 
 Next patch: a description read on an incomplete list is kept one day without saying so (describeStop)
+
+Next patch: say in the docs (EN, FR) that after an outage a threshold may start late, and advise {{minutes}} in the message
