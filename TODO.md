@@ -2,6 +2,11 @@
 
 ## Decisions
 
+- **Outage** (2026-12-31, from gladys-edmonton-transit): 3 failed reads in a row
+  and 170 s since the first; the approaches are forgotten after 5 min of
+  failures. The pauses of `src/api/http.js` (1, 2, 4… min after a 429 or a 5xx)
+  make a failure of 4 min last about 7 min here: some thresholds are still lost
+  then.
 - **"Departure approaching" (2026-12-31)**: `src/scenes/triggers.js` follows a
   passage: one run, its calls less than 10 minutes apart when the code covers
   several stops. The memory is lost at a restart. An event Gladys refuses is not
@@ -18,7 +23,7 @@
   lot 30, APPROVED): `src/api/routeTable.js`, `src/api/gtfsZip.js`, the
   `request` timeout, the unknown-routes rule of a filtered stop, and their
   tests. Copied whole: `src/app.js` tested outside `index.js`,
-  `src/devices/outage.js` (outage after 3 failures or 5 min), empty /
+  `src/devices/outage.js` (outage), empty /
   headerless / stale alerts never "Normal", growing pause per source after
   429/5xx (`Retry-After` kept, read on any status), bounded bodies, monotonic
   clock, category `transport`. The template's dead code (camera, light, plug,
@@ -99,7 +104,7 @@
   once (no grace of 3 reads: same as the untrusted headers before). The
   untrusted headers are counted per group; at the third in a row the feed
   counts as failed. The read throws only when every line fails, and then
-  the device outage (3 failures or 5 min) says it in the status line.
+  the device outage (3 failures and 3 min) says it in the status line.
 - **Trip-only alerts (r1, M1)**: the decoder reads the trip selector
   (field 4); an alert naming only stops and trips is a notice.
 - **Gone feeds (r1, M2)**: a 404 or 410 of a GTFS-Realtime feed says "not

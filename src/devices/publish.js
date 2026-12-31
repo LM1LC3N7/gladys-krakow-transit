@@ -218,7 +218,17 @@ async function sendStates(gladys, states) {
     await gladys.publishStates(states);
   } catch (err) {
     forgetStates(states);
-    throw err;
+    // Gladys, not the source: no outage (see pollDevice in index.js).
+    throw new PublishError(err);
+  }
+}
+
+/** Gladys did not take the states: the read itself was good. */
+export class PublishError extends Error {
+  /** @param {Error} cause */
+  constructor(cause) {
+    super(cause.message, { cause });
+    this.name = 'PublishError';
   }
 }
 

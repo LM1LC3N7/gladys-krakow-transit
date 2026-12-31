@@ -10,6 +10,19 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+### Fixed
+
+- A short failure of a Kraków feed empties the devices and loses events less often. They show 999 or
+  "Unknown" after about 3 minutes, three failed reads in a row at least; it was after three failed
+  reads, one minute when the refresh interval is 30 seconds. "Departure approaching" forgets the
+  thresholds crossed meanwhile only after 5 minutes without a good read.
+- "Network status changed" starts, once, for a line that went down or came back while the source was not
+  answering, or while its alerts were too old, at the first good read. Such an event was lost after
+  three failed reads, or as soon as the alerts were too old.
+- A vehicle that left while the reads were failing is not announced any more when they work again.
+- States that Gladys does not accept, for instance while it restarts, no longer count as a failure of
+  the source.
+
 ## [0.1.3] - 2026-12-31
 
 ### Fixed

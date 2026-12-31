@@ -75,16 +75,16 @@ are grey: "~12 min" means "scheduled in 12 minutes".
   minutes by default (they are rebuilt every minute; 60 seconds is the
   shortest interval).
 
-When a server is overloaded (HTTP 429, 5xx), no longer publishes a feed
-(HTTP 404, 410) or does not answer, the integration leaves it alone for a minute, then 2, 4… up to 6
-hours, or longer if the server asks for it (`Retry-After`, capped at 6
-hours). This pause survives a restart of the integration. One failed read
-changes nothing on the devices; after 3 failed reads in a row (or 5
-minutes), they show 999 and an empty line (stops), `Unknown` (network) and
-“No data right now” in the summary, and the status line of the integration
-says when the next try is, until the next good read. The widgets and the
-scene actions say it too. A real-time feed whose date is more than 10 minutes
-old is treated the same way: its times are not shown.
+When a server is overloaded (HTTP 429, 5xx), no longer publishes a feed (HTTP
+404, 410) or does not answer, the integration leaves it alone for a minute, then
+2, 4… up to 6 hours, or longer if the server asks for it (`Retry-After`, capped
+at 6 hours). This pause survives a restart of the integration. One failed read
+changes nothing on the devices; after about 3 minutes of failures (3 failed
+reads in a row at least), they show 999 and an empty line (stops), `Unknown`
+(network) and “No data right now” in the summary, and the status line of the
+integration says when the next try is, until the next good read. The widgets and
+the scene actions say it too. A real-time feed whose date is more than 10
+minutes old is treated the same way: its times are not shown.
 
 ## Watching other stops (work, school…)
 
@@ -131,19 +131,18 @@ Lines are named by their number, as signed: `3`, `52`, `130`, `304`.
 **status** (`Normal`, `Disrupted`, `Notice` or `Unknown`) and the **message**
 of the alert, as the city writes it (usually in Polish).
 
-Every active alert of the feed of the trams counts for the trams, every one
-of the bus feeds for the buses. No service, reduced service, major delays or
-a severe alert are a disruption; any other announcement is a notice. An
-alert about stops or single trips only (a closed or moved stop, one
-cancelled run) is a notice, never a disruption. Accessibility alerts are
-left out. Alert texts written in HTML are shown as plain text. Each feed is
-judged on its own: `Unknown` for the trams when the tram feed, for the buses
-when one of the two bus feeds, could not be read, is more than 15 minutes
-old (they are rebuilt every minute) or is dated more than 5 minutes in the
-future; the message then says why. The other line is read as usual. When
-both lines fail, after three reads in a row the integration status says it
-too. No alert was published on the day the
-integration was written (2026-12-20): how Kraków words and classifies its
+Every active alert of the feed of the trams counts for the trams, every one of
+the bus feeds for the buses. No service, reduced service, major delays or a
+severe alert are a disruption; any other announcement is a notice. An alert
+about stops or single trips only (a closed or moved stop, one cancelled run) is
+a notice, never a disruption. Accessibility alerts are left out. Alert texts
+written in HTML are shown as plain text. Each feed is judged on its own:
+`Unknown` for the trams when the tram feed, for the buses when one of the two
+bus feeds, could not be read, is more than 15 minutes old (they are rebuilt
+every minute) or is dated more than 5 minutes in the future; the message then
+says why. The other line is read as usual. When both lines fail, after about 3
+minutes the integration status says it too. No alert was published on the day
+the integration was written (2026-12-20): how Kraków words and classifies its
 alerts is not known yet.
 
 ## Scenes

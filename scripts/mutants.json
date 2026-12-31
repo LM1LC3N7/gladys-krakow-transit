@@ -826,5 +826,107 @@
     "file": "src/api/transitous.js",
     "from": "unknown.size > 0 ?",
     "to": "false ?"
+  },
+  {
+    "name": "three failures are an outage at once",
+    "file": "src/devices/outage.js",
+    "from": "entry.failures >= OUTAGE_AFTER_FAILURES && lasted",
+    "to": "entry.failures >= OUTAGE_AFTER_FAILURES || lasted"
+  },
+  {
+    "name": "three minutes are an outage without three failures",
+    "file": "src/devices/outage.js",
+    "from": "entry.failures >= OUTAGE_AFTER_FAILURES && lasted",
+    "to": "lasted"
+  },
+  {
+    "name": "an outage after a minute",
+    "file": "src/devices/outage.js",
+    "from": "OUTAGE_AFTER_MS = 170_000",
+    "to": "OUTAGE_AFTER_MS = 60_000"
+  },
+  {
+    "name": "an outage is always long",
+    "file": "src/devices/outage.js",
+    "from": "long: entry.inOutage && lasted >= LONG_FAILURE_MS",
+    "to": "long: entry.inOutage"
+  },
+  {
+    "name": "a long failure without an outage",
+    "file": "src/devices/outage.js",
+    "from": "long: entry.inOutage && lasted",
+    "to": "long: lasted"
+  },
+  {
+    "name": "a long outage after ten minutes",
+    "file": "src/devices/outage.js",
+    "from": "LONG_FAILURE_MS = 5 *",
+    "to": "LONG_FAILURE_MS = 10 *"
+  },
+  {
+    "name": "the message of an earlier failure",
+    "file": "src/devices/outage.js",
+    "from": "  entry.userMessage = err?.userMessage;",
+    "to": "  entry.userMessage ??= err?.userMessage;"
+  },
+  {
+    "name": "the unknown states published once only",
+    "file": "src/devices/index.js",
+    "from": "  if (!inOutage) return;",
+    "to": "  if (!entered) return;"
+  },
+  {
+    "name": "an outage forgets the lines",
+    "file": "src/devices/index.js",
+    "from": "if (long && blueprint.type === STOP_TYPE)",
+    "to": "if (long)"
+  },
+  {
+    "name": "a short outage forgets the approaches",
+    "file": "src/devices/index.js",
+    "from": "if (long && blueprint.type === STOP_TYPE)",
+    "to": "if (blueprint.type === STOP_TYPE)"
+  },
+  {
+    "name": "a long outage announces late",
+    "file": "src/devices/index.js",
+    "from": "if (long && blueprint.type === STOP_TYPE) forgetSceneReading(blueprint.key);",
+    "to": ""
+  },
+  {
+    "name": "states refused by Gladys are an outage",
+    "file": "src/devices/index.js",
+    "from": "if (err instanceof PublishError)",
+    "to": "if (false)"
+  },
+  {
+    "name": "states refused by Gladys do not lift an outage",
+    "file": "src/devices/index.js",
+    "from": "if (err instanceof PublishError) recordReadSuccess(blueprint.key);",
+    "to": "if (err instanceof PublishError);"
+  },
+  {
+    "name": "the error of Gladys has no message",
+    "file": "src/devices/publish.js",
+    "from": "super(cause.message, { cause });",
+    "to": "super();"
+  },
+  {
+    "name": "a vehicle gone in a failure is announced",
+    "file": "src/devices/index.js",
+    "from": "    missSceneReading(blueprint.key);\n",
+    "to": ""
+  },
+  {
+    "name": "an unknown line forgets its status",
+    "file": "src/scenes/triggers.js",
+    "from": "lastKnownLines(previous, reading) : reading",
+    "to": "reading : reading"
+  },
+  {
+    "name": "a line never known is lost",
+    "file": "src/scenes/triggers.js",
+    "from": "(before.get(line.id) ?? line)",
+    "to": "before.get(line.id)"
   }
 ]

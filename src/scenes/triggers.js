@@ -64,7 +64,7 @@ const previousReadings = new Map();
 
 /**
  * Forget the previous reading of one device: the next one starts afresh
- * (a device in outage, src/devices/outage.js). A stop keeps the thresholds
+ * (a stop in a long outage, src/devices/outage.js). A stop keeps the thresholds
  * already fired: the same bus is not announced twice.
  * @param {string} key the blueprint key
  */
@@ -80,6 +80,17 @@ export function forgetSceneReading(key) {
   for (const { calls } of previous) {
     for (const above of calls.values()) above.clear();
   }
+}
+
+/**
+ * A read of one device failed: a bus it would have shown then gone is not announced
+ * at the next good read, when it is on the board for a few seconds more.
+ * @param {string} key the blueprint key
+ */
+export function missSceneReading(key) {
+  const previous = previousReadings.get(key);
+  if (!Array.isArray(previous)) return;
+  for (const passage of previous) passage.missed = true;
 }
 
 /** Forget the previous reading of every device (configuration change). */
@@ -133,7 +144,7 @@ const ANY_CALL = '';
  *   seconds); `calls`: the thresholds each of its calls was seen above (two quays of
  *   a station are two calls), `above` those of the last call read; `fired`: the
  *   thresholds announced, once for all its calls; `readAt`: the last read of the
- *   stop, `missed` when the bus was not in it; `unsure`: known from before a
+ *   stop, `missed` when the bus was not in it, or it failed; `unsure`: known from before a
  *   configuration change; `comesBack`: whether the feed listed a later call of the
  *   run at the stop (undefined: it does not list them all)
  */
@@ -254,8 +265,8 @@ export function departureCrossings(passages, departures, nowSeconds) {
  * The line events between two reads: one per line whose status changed.
  *
  * "Unknown" is a hole in the feed, not a status: a line going from disrupted
- * to unknown has not been restored, and one going from unknown to normal was
- * never down.
+ * to unknown has not been restored, and one never known before is not news. Across
+ * the hole, a line is compared with its last known status (`lastKnownLines`).
  *
  * @param {{ lines: { id: string, status: string }[] }} previous
  * @param {{ lines: { id: string, status: string, message: string }[] }} current
@@ -387,6 +398,21 @@ export function sceneEventsBetween(
 }
 
 /**
+ * The line status to compare the next one with: a line now unknown (the alerts are
+ * too old) keeps the status it had, which it may have left meanwhile.
+ * @param {{ lines: { id: string, status: string }[] } | undefined} previous
+ * @param {{ lines: { id: string, status: string }[] }} current
+ */
+function lastKnownLines(previous, current) {
+  const before = new Map((previous?.lines ?? []).map((line) => [line.id, line]));
+  return {
+    lines: current.lines.map((line) =>
+      line.status === LINE_STATUS.UNKNOWN ? (before.get(line.id) ?? line) : line,
+    ),
+  };
+}
+
+/**
  * Remember a fresh reading of a device and fire the scene events it produced.
  *
  * @param {object} gladys
@@ -402,7 +428,8 @@ export async function publishSceneEvents(gladys, blueprint, name, reading, langu
   // A stop remembers its passages, not its last board (`departureCrossings`).
   const isStop = blueprint.type === STOP_TYPE;
   const previous = previousReadings.get(blueprint.key) ?? (isStop ? [] : undefined);
-  previousReadings.set(blueprint.key, isStop ? previous : reading);
+  const known = blueprint.type === LINES_TYPE ? lastKnownLines(previous, reading) : reading;
+  previousReadings.set(blueprint.key, isStop ? previous : known);
   if (previous === undefined) {
     return;
   }

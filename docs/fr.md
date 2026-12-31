@@ -84,17 +84,17 @@ minutes ».
   les 5 minutes par défaut (ils sont reconstruits chaque minute ; 60 secondes
   au moins).
 
-Quand un serveur est surchargé (HTTP 429, 5xx), ne publie plus un flux
-(HTTP 404, 410) ou ne répond pas, l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à
-6 heures, ou plus longtemps s’il le demande (`Retry-After`, plafonné à 6
-heures). Cette pause survit à un redémarrage de l’intégration. Une lecture en
-échec ne change rien sur les appareils ; après 3 lectures en échec d’affilée
-(ou 5 minutes), ils affichent 999 et une ligne vide (arrêts), `Inconnu`
-(réseau) et « Pas de données pour le moment » dans le résumé, et la ligne
-d’état de l’intégration dit quand aura lieu le prochain essai, jusqu’à la
-prochaine bonne lecture. Les widgets et les actions de scène le disent aussi.
-Un flux temps réel daté de plus de 10 minutes est traité de la même façon :
-ses horaires ne sont pas affichés.
+Quand un serveur est surchargé (HTTP 429, 5xx), ne publie plus un flux (HTTP
+404, 410) ou ne répond pas, l’intégration le laisse tranquille une minute, puis
+2, 4… jusqu’à 6 heures, ou plus longtemps s’il le demande (`Retry-After`,
+plafonné à 6 heures). Cette pause survit à un redémarrage de l’intégration. Une
+lecture en échec ne change rien sur les appareils ; après environ 3 minutes
+d’échecs (au moins 3 lectures en échec d’affilée), ils affichent 999 et une
+ligne vide (arrêts), `Inconnu` (réseau) et « Pas de données pour le moment »
+dans le résumé, et la ligne d’état de l’intégration dit quand aura lieu le
+prochain essai, jusqu’à la prochaine bonne lecture. Les widgets et les actions
+de scène le disent aussi. Un flux temps réel daté de plus de 10 minutes est
+traité de la même façon : ses horaires ne sont pas affichés.
 
 ## Surveiller d’autres arrêts (travail, école…)
 
@@ -142,22 +142,20 @@ Les lignes sont nommées par leur numéro, comme sur les panneaux : `3`, `52`,
 Mobilis), un **état** (`Normal`, `Perturbé`, `Avis` ou `Inconnu`) et le
 **message** de l’alerte, tel que la ville l’écrit (en général en polonais).
 
-Toute alerte active du flux des tramways compte pour les tramways, toute
-alerte des flux des bus pour les bus. Pas de service, service réduit, retards
+Toute alerte active du flux des tramways compte pour les tramways, toute alerte
+des flux des bus pour les bus. Pas de service, service réduit, retards
 importants ou alerte grave sont une perturbation ; toute autre annonce est un
 avis. Une alerte qui ne nomme que des arrêts ou des courses (arrêt fermé ou
-déplacé, une course supprimée) est un avis, jamais une perturbation. Les
-alertes d’accessibilité sont écartées. Les textes d’alerte écrits en HTML
-s’affichent en texte simple. Chaque flux est jugé à part : `Inconnu` pour les
-tramways quand le flux des tramways, pour les bus quand l’un des deux flux des
-bus, n’a pas pu être lu, date de plus de 15 minutes (ils sont reconstruits
-chaque minute) ou est daté de plus de 5 minutes dans le futur ; le message dit
-alors pourquoi. L’autre ligne est lue comme d’habitude. Quand les deux lignes
-échouent, après trois lectures d’affilée l’état de l’intégration le dit
-aussi.
-Aucune alerte n’était publiée le jour où l’intégration a été écrite
-(2026-12-20) : la façon dont Cracovie rédige et classe ses alertes n’est pas
-encore connue.
+déplacé, une course supprimée) est un avis, jamais une perturbation. Les alertes
+d’accessibilité sont écartées. Les textes d’alerte écrits en HTML s’affichent en
+texte simple. Chaque flux est jugé à part : `Inconnu` pour les tramways quand le
+flux des tramways, pour les bus quand l’un des deux flux des bus, n’a pas pu
+être lu, date de plus de 15 minutes (ils sont reconstruits chaque minute) ou est
+daté de plus de 5 minutes dans le futur ; le message dit alors pourquoi. L’autre
+ligne est lue comme d’habitude. Quand les deux lignes échouent, après environ 3
+minutes l’état de l’intégration le dit aussi. Aucune alerte n’était publiée le
+jour où l’intégration a été écrite (2026-12-20) : la façon dont Cracovie rédige
+et classe ses alertes n’est pas encore connue.
 
 ## Scènes
 
