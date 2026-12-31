@@ -16,6 +16,11 @@ the notes of the version's GitHub Release.
   each one doubled the pause of the source, up to 6 hours without data after a
   short outage. A good answer already on its way does not lift the pause any
   more; it puts the count of failures back to one.
+- "Departure approaching" trigger: it fires once per departure and threshold. It could start a scene several
+  times for one bus when the estimate went back and forth around the threshold (6, 5, 6, 5 minutes).
+  An outage or a changed configuration does not announce the same bus again.
+- The same trigger: a bus missing from one refresh, just when it crosses the threshold, now fires at
+  the next one.
 
 ### Security
 

@@ -27,7 +27,7 @@ import { clearBikeCache } from './api/bikes.js';
 import { loadPauses, stopPauses } from './api/http.js';
 import { startRouteTable, stopRouteTable } from './api/routeTable.js';
 import { createConfigLoader } from './configLoader.js';
-import { clearSceneMemory } from './scenes/triggers.js';
+import { forgetSceneReadings } from './scenes/triggers.js';
 import { SCENE_ACTIONS } from './scenes/actions.js';
 import { WIDGETS } from './widgets/index.js';
 
@@ -141,7 +141,7 @@ export function createApp({
       clearReadings();
       clearStateCache();
       clearPublishReports();
-      clearSceneMemory();
+      forgetSceneReadings();
       clearOutages();
     }
     // Saved again unchanged: no cache is dropped (no read out of its
