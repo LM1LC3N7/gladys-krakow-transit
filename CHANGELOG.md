@@ -16,13 +16,16 @@ the notes of the version's GitHub Release.
   each one doubled the pause of the source, up to 6 hours without data after a
   short outage. A good answer already on its way does not lift the pause any
   more; it puts the count of failures back to one.
+- Timetable board (Transitous): a pole with several ids listed each departure two or three times; each
+  is listed once. This board only stands in for a stop the real-time feed leaves out: none
+  today.
 - "Departure approaching" trigger: it fires once per departure and threshold. It could start a scene several
   times for one bus when the estimate went back and forth around the threshold (6, 5, 6, 5 minutes).
   An outage or a changed configuration does not announce the same bus again.
 - The same trigger: a bus missing from one refresh, just when it crosses the threshold, now fires at
   the next one.
-- The same trigger: the bus feed does not number the calls of a trip. Both passages of a loop are
-  announced, and a late bus is still one bus.
+- The same trigger: the bus feed does not always number the calls of a trip. Both passages of a loop
+  are then announced if they are 10 minutes apart or more, and a late bus is still one bus.
 - The same trigger: a bus missing from the board, then back on it just after its departure, is not
   announced any more.
 

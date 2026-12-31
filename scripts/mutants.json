@@ -676,5 +676,35 @@
     "file": "src/api/realtime.js",
     "from": "`${stopTime.tripId}|${stopTime.stopSequence ?? ''}`",
     "to": "stopTime.tripId"
+  },
+  {
+    "name": "a departure listed by two ids of the stop shows twice",
+    "file": "src/api/transitous.js",
+    "from": "return eachOnce(lists.flat())",
+    "to": "return lists.flat()"
+  },
+  {
+    "name": "two runs at the same minute are one departure",
+    "file": "src/api/transitous.js",
+    "from": "const key = `${run}|${passage}`;",
+    "to": "const key = String(passage).split('|')[1];"
+  },
+  {
+    "name": "the two calls of a loop on the board are one",
+    "file": "src/api/transitous.js",
+    "from": "const key = `${run}|${passage}`;",
+    "to": "const key = run;"
+  },
+  {
+    "name": "the same trip on two days is one departure",
+    "file": "src/api/transitous.js",
+    "from": "const key = `${run}|${passage}`;",
+    "to": "const key = passage.split('|')[0];"
+  },
+  {
+    "name": "departures without a trip are merged",
+    "file": "src/api/transitous.js",
+    "from": "if (run && seen.has(key)) return false;",
+    "to": "if (seen.has(key)) return false;"
   }
 ]

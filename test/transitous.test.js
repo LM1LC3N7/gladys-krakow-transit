@@ -90,6 +90,56 @@ test('the departures: route labels from the table, other bays and termini droppe
   );
 });
 
+test('a departure listed by two ids of the stop is one departure', async () => {
+  const run = (day, trip) => `${day}_04:31_${NETWORK.transitousPrefix}${trip}`;
+  const list = (later = 0) => {
+    const payload = stopTimesPayload(NOW, [
+      { minutes: 3, delayMinutes: later },
+      // Another bus of the same route at the same minute, then one minute later.
+      { minutes: 3 },
+      { minutes: 4 },
+      // The first one again: a loop, then the same trip the next day.
+      { minutes: 23 },
+      { minutes: 1443 },
+      // Without a trip, nothing tells two departures are one.
+      { minutes: 30 },
+      { minutes: 30 },
+    ]);
+    const runs = [
+      run('20261011', 'T1'),
+      run('20261011', 'T2'),
+      run('20261011', 'T3'),
+      run('20261011', 'T1'),
+      run('20261012', 'T1'),
+    ];
+    payload.stopTimes.forEach((entry, index) => {
+      entry.place.stopId = `${NETWORK.transitousPrefix}A_12975`;
+      if (runs[index]) entry.tripId = runs[index];
+      else delete entry.tripId;
+    });
+    return payload;
+  };
+  let asked = 0;
+  // Both ids answer the same list; the estimate moved between the two requests.
+  stubFetch({ '/v5/stoptimes': () => list((asked += 1) - 1) });
+  const departures = await stopTimes('103-05');
+  assert.equal(asked, 2);
+  assert.deepEqual(
+    departures.map(({ tripId, time }) => [tripId, Math.round((time - NOW / 1000) / 60)]),
+    [
+      ['T1', 3],
+      ['T2', 3],
+      ['T3', 4],
+      ['T1', 23],
+      ['', 30],
+      ['', 30],
+      ['', 30],
+      ['', 30],
+      ['T1', 1443],
+    ],
+  );
+});
+
 test('headsigns lose the route they repeat', () => {
   assert.equal(tidyHeadsign('3 Main/To Marine Dr Station', '3'), 'Main/To Marine Dr Station');
   assert.equal(tidyHeadsign('Canada Line To YVR-Airport', 'Canada Line'), 'YVR-Airport');
