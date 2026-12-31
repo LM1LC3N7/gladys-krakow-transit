@@ -193,3 +193,5 @@ Next patch: r2 minors N1-N3 (lasting Unknown line in status, test for today/prev
 Next patch: a description read on an incomplete list is kept one day without saying so (describeStop)
 
 Next patch: say in the docs (EN, FR) that after an outage a threshold may start late, and advise {{minutes}} in the message
+
+Next patch: say in the docs (EN, FR) that after an outage a threshold may start late, and advise {{minutes}} in the message; the frozen cause of an outage without a number of minutes (texts in _lots/hors-lot/review-panne-c-r2.md, point 4); keep a departed bus aside as long as its time is past (src/scenes/triggers.js:259, as gladys-seq-transit)
